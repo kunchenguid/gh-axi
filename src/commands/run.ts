@@ -39,6 +39,7 @@ export const RUN_FLAGS: Record<string, readonly string[]> = {
     "--log",
     "--verbose",
     "--log-failed",
+    "--lines",
   ],
   watch: [],
   rerun: ["--failed", "--debug", "--job"],
@@ -55,8 +56,8 @@ note:
 flags{list}:
   --workflow, --branch, --status, --event, --user, --commit, --limit (default 10), --fields <a,b,c>
 flags{view}:
-  --job <job-id>, --attempt <n> (select a historical run attempt; output names the run, attempt and head sha, and a mismatch fails), --log (or --verbose), --log-failed, --conclusion <success|failure|cancelled|skipped> (filter jobs by conclusion)
-  long --log/--log-failed output keeps the tail and may include full_log for grep searches
+  --job <job-id>, --attempt <n> (select a historical run attempt; output names the run, attempt and head sha, and a mismatch fails), --log (or --verbose), --log-failed, --lines <start>-<end> (opt-in 1-indexed inclusive line range for --log/--log-failed/--verbose; omitted means output is unchanged), --conclusion <success|failure|cancelled|skipped> (filter jobs by conclusion)
+  long --log/--log-failed output keeps the tail and may include full_log for grep searches; --lines returns that range instead and does not save the rest of the log
 flags{rerun}:
   --failed, --debug, --job
 flags{download}:
@@ -123,6 +124,11 @@ interface LogIdentity {
   job?: string;
 }
 
+interface LineRange {
+  start: number;
+  end: number;
+}
+
 function takeViewFlagValue(args: string[], flag: string): string | undefined {
   const count = args.filter(
     (a) => a === flag || a.startsWith(`${flag}=`),
@@ -170,17 +176,15 @@ async function wrapLogOutput(
   output: string,
   job?: string,
   identity?: LogIdentity,
+  lineRange?: LineRange,
 ): Promise<string> {
+  if (lineRange) {
+    return wrapBoundedLines(run, mode, output, lineRange, job, identity);
+  }
   const truncated = output.length > LOG_TRUNCATE_LIMIT;
   const runLog: Record<string, unknown> = {
     run,
-    ...(identity
-      ? {
-          attempt: identity.attempt,
-          ...(identity.head_sha ? { head_sha: identity.head_sha } : {}),
-          ...(identity.job ? { job: identity.job } : {}),
-        }
-      : {}),
+    ...identityFields(identity),
     mode,
     // CI logs put the failure at the end, so keep the tail when truncating.
     output: truncated ? output.slice(-LOG_TRUNCATE_LIMIT) : output,
@@ -214,6 +218,99 @@ function matchesConclusionFilter(
       : ""
     ).toLowerCase() === conclusionFilter.toLowerCase()
   );
+}
+
+function parseLineRange(value: string | undefined): LineRange | undefined {
+  if (value === undefined) return undefined;
+  const match = /^([1-9]\d*)-([1-9]\d*)$/.exec(value);
+  if (!match) {
+    throw new AxiError(
+      `Invalid --lines ${value}: expected START-END, 1-indexed and inclusive`,
+      "VALIDATION_ERROR",
+    );
+  }
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    end < start
+  ) {
+    throw new AxiError(
+      `Invalid --lines ${value}: expected START-END with END >= START`,
+      "VALIDATION_ERROR",
+    );
+  }
+  return { start, end };
+}
+
+function logLines(output: string): string[] {
+  if (output.length === 0) return [];
+  const lines = output.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+function lineSpan(start: number, end: number): string {
+  return `${start}-${end}`;
+}
+
+function identityFields(identity?: LogIdentity): Record<string, unknown> {
+  if (!identity) return {};
+  return {
+    attempt: identity.attempt,
+    ...(identity.head_sha ? { head_sha: identity.head_sha } : {}),
+    ...(identity.job ? { job: identity.job } : {}),
+  };
+}
+
+/**
+ * Opt-in bound for --log/--log-failed. The range is applied to the text gh
+ * already returned. It does not change the gh invocation, and it does not
+ * write the rest of the log to disk.
+ */
+function wrapBoundedLines(
+  run: string,
+  mode: string,
+  output: string,
+  lineRange: LineRange,
+  job?: string,
+  identity?: LogIdentity,
+): string {
+  const lines = logLines(output);
+  const requested = lineSpan(lineRange.start, lineRange.end);
+  if (lineRange.start > lines.length) {
+    const noun = lines.length === 1 ? "line" : "lines";
+    throw new AxiError(
+      `Requested lines ${requested} but the log has ${lines.length} ${noun}`,
+      "VALIDATION_ERROR",
+    );
+  }
+  const availableEnd = Math.min(lineRange.end, lines.length);
+  const selected = lines.slice(lineRange.start - 1, availableEnd);
+  const text = selected.join("\n") + "\n";
+  const clipped = availableEnd < lineRange.end;
+  const runLog: Record<string, unknown> = {
+    run,
+    ...identityFields(identity),
+    ...(job && !identity?.job ? { job } : {}),
+    mode,
+    lines_requested: requested,
+    lines_returned: lineSpan(lineRange.start, availableEnd),
+    line_count: lines.length,
+    ...(clipped ? { range_clipped: true } : {}),
+    output: text,
+    truncated: false,
+  };
+  if (!clipped) {
+    return encode({ run_log: runLog });
+  }
+  return renderOutput([
+    encode({ run_log: runLog }),
+    renderHelp([
+      `Requested lines ${requested} but the log has ${lines.length} lines; returned ${lineSpan(lineRange.start, availableEnd)}`,
+    ]),
+  ]);
 }
 
 function parseAttempt(value: string | undefined): number | undefined {
@@ -375,6 +472,7 @@ async function viewRun(args: string[], ctx?: RepoContext): Promise<string> {
   const jobFlag = takeViewFlagValue(viewArgs, "--job");
   const conclusionFilter = takeViewFlagValue(viewArgs, "--conclusion");
   const attempt = parseAttempt(takeViewFlagValue(viewArgs, "--attempt"));
+  const lineRange = parseLineRange(takeViewFlagValue(viewArgs, "--lines"));
   const positionals = viewArgs.filter((a) => !a.startsWith("--"));
   const id = positionals[1]; // positionals[0] is "view"
   if (!id && !jobFlag)
@@ -397,6 +495,12 @@ async function viewRun(args: string[], ctx?: RepoContext): Promise<string> {
       : hasFlag(args, "--log-failed")
         ? "log-failed"
         : undefined;
+  if (lineRange && !logMode) {
+    throw new AxiError(
+      "--lines requires --log, --verbose, or --log-failed",
+      "VALIDATION_ERROR",
+    );
+  }
   if (logMode) {
     const identity =
       attempt === undefined
@@ -412,6 +516,7 @@ async function viewRun(args: string[], ctx?: RepoContext): Promise<string> {
       output,
       jobFlag,
       identity,
+      lineRange,
     );
   }
 
