@@ -288,28 +288,7 @@ function wrapBoundedLines(
   }
   const availableEnd = Math.min(lineRange.end, lines.length);
   const selected = lines.slice(lineRange.start - 1, availableEnd);
-  let returnedEnd = availableEnd;
-  let text = selected.join("\n");
-  if (selected.length > 0) text += "\n";
-  const fullSliceLength = text.length;
-  let truncated = false;
-  if (text.length > LOG_TRUNCATE_LIMIT) {
-    truncated = true;
-    const kept: string[] = [];
-    let size = 0;
-    for (const line of selected) {
-      const next = size + line.length + 1;
-      if (kept.length > 0 && next > LOG_TRUNCATE_LIMIT) break;
-      if (kept.length === 0 && next > LOG_TRUNCATE_LIMIT) {
-        kept.push(line.slice(0, LOG_TRUNCATE_LIMIT));
-        break;
-      }
-      kept.push(line);
-      size = next;
-    }
-    returnedEnd = lineRange.start + kept.length - 1;
-    text = kept.join("\n") + (kept.length > 0 ? "\n" : "");
-  }
+  const text = selected.join("\n") + "\n";
   const clipped = availableEnd < lineRange.end;
   const runLog: Record<string, unknown> = {
     run,
@@ -317,28 +296,21 @@ function wrapBoundedLines(
     ...(job && !identity?.job ? { job } : {}),
     mode,
     lines_requested: requested,
-    lines_returned: lineSpan(lineRange.start, returnedEnd),
+    lines_returned: lineSpan(lineRange.start, availableEnd),
     line_count: lines.length,
     ...(clipped ? { range_clipped: true } : {}),
     output: text,
-    truncated,
-    ...(truncated ? { original_length: fullSliceLength } : {}),
+    truncated: false,
   };
-  if (!truncated && !clipped) {
+  if (!clipped) {
     return encode({ run_log: runLog });
   }
-  const hints: string[] = [];
-  if (clipped) {
-    hints.push(
-      `Requested lines ${requested} but the log has ${lines.length} lines; returned ${lineSpan(lineRange.start, returnedEnd)}`,
-    );
-  }
-  if (truncated) {
-    hints.push(
-      `Selected range exceeded ${LOG_TRUNCATE_LIMIT} chars; returned ${lineSpan(lineRange.start, returnedEnd)}. Narrow --lines. The rest of the log was not saved`,
-    );
-  }
-  return renderOutput([encode({ run_log: runLog }), renderHelp(hints)]);
+  return renderOutput([
+    encode({ run_log: runLog }),
+    renderHelp([
+      `Requested lines ${requested} but the log has ${lines.length} lines; returned ${lineSpan(lineRange.start, availableEnd)}`,
+    ]),
+  ]);
 }
 
 function parseAttempt(value: string | undefined): number | undefined {

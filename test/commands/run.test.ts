@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { vi, describe, it, expect, beforeEach } from "vitest";
+import { decode } from "@toon-format/toon";
 
 vi.mock("../../src/gh.js", () => ({
   ghJson: vi.fn(),
@@ -801,6 +802,63 @@ describe("runCommand", () => {
       expect(untouched).toContain("full_log:");
       expect(untouched).not.toContain("lines_requested:");
     });
+
+    it.each(["--log", "--verbose", "--log-failed"])(
+      "returns a complete oversized diagnostic line with %s --lines",
+      async (flag) => {
+        const diagnostic = JSON.stringify({ message: "x".repeat(25000) });
+        mockedGhExec.mockResolvedValue(
+          `setup\nnoise\n${diagnostic}\nexcluded tail\n`,
+        );
+
+        const result = await runCommand(
+          ["view", "100", flag, "--lines", "3-3"],
+          ctx,
+        );
+
+        expect(decode(result)).toEqual({
+          run_log: {
+            run: "100",
+            mode: flag === "--log-failed" ? "log-failed" : "log",
+            lines_requested: "3-3",
+            lines_returned: "3-3",
+            line_count: 4,
+            output: `${diagnostic}\n`,
+            truncated: false,
+          },
+        });
+      },
+    );
+
+    it.each(["--log", "--verbose", "--log-failed"])(
+      "returns every selected line beyond 20000 characters with %s --lines",
+      async (flag) => {
+        const first = "a".repeat(12000);
+        const second = "b".repeat(12000);
+        mockedGhExec.mockResolvedValue(`excluded head\n${first}\n${second}\n`);
+
+        for (const end of [3, 9]) {
+          const result = await runCommand(
+            ["view", "100", flag, "--lines", `2-${end}`],
+            ctx,
+          );
+
+          expect(decode(result.split("\nhelp[")[0])).toMatchObject({
+            run_log: {
+              lines_requested: `2-${end}`,
+              lines_returned: "2-3",
+              line_count: 3,
+              output: `${first}\n${second}\n`,
+              truncated: false,
+              ...(end === 9 ? { range_clipped: true } : {}),
+            },
+          });
+          expect(result).not.toContain("full_log:");
+          expect(result).not.toContain("original_length:");
+          expect(result).not.toContain("Narrow --lines");
+        }
+      },
+    );
 
     it("clips a range that runs past the last line and names what came back", async () => {
       mockedGhExec.mockResolvedValue("1 alpha\n2 beta\n");
