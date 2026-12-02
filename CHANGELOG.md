@@ -18,6 +18,13 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.53](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.52...gh-axi-v0.1.53) (2026-12-01)
+
+
+### Features
+
+* add line ranges to run view logs ([#276](https://github.com/kunchenguid/gh-axi/issues/276)) ([c54fcfb](https://github.com/kunchenguid/gh-axi/commit/c54fcfb39deb142d4565450b2a45e04585435b44))
+
 ## [0.1.52](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.51...gh-axi-v0.1.52) (2026-11-14)
 
 
