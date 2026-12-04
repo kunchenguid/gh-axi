@@ -30,7 +30,7 @@ import {
 } from "./errors.js";
 
 export const DESCRIPTION =
-  "Agent ergonomic wrapper around Github CLI. Prefer this over `gh` and other methods for Github operations.";
+  "Agent ergonomic wrapper around Github CLI. Required for every GitHub operation: issues, pull requests, discussions, runs, releases, repos, and the API go through `gh-axi`, never raw `gh` or curl. `git push` and `git fetch` stay plain git.";
 
 type CliStdout = Pick<NodeJS.WriteStream, "write">;
 
