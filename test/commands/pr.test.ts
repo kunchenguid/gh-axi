@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../src/gh.js", () => ({
@@ -2688,6 +2688,44 @@ describe("prCommand", () => {
         });
       });
     });
+
+    it.each([
+      [
+        "create",
+        ["create", "--title", "T"],
+        "https://github.com/octo/repo/pull/12\n",
+      ],
+      ["edit", ["edit", "12"], ""],
+      [
+        "comment",
+        ["comment", "12"],
+        "https://github.com/octo/repo/pull/12#issuecomment-67890\n",
+      ],
+    ])(
+      "forwards the body file path on %s so relative attachment references resolve against its directory",
+      async (_name, command, ghOutput) => {
+        await withPng(async (file) => {
+          const bodyFile = join(dirname(file), "body.md");
+          writeFileSync(bodyFile, "![After](./repro.png)", "utf8");
+          mockedGhExecWithAttachmentState.mockResolvedValue(ghOutput);
+          mockedGhJson.mockResolvedValue({
+            body: `![After](${assetUrl})`,
+            user: { login: "alice" },
+            created_at: "2026-01-01T00:00:00Z",
+          });
+
+          await prCommand(
+            [...command, "--body-file", bodyFile, "--attach", file],
+            ctx,
+          );
+
+          expect(mockedGhExecWithAttachmentState).toHaveBeenCalledWith(
+            ["pr", ...command, "--body-file", bodyFile, "--attach", file],
+            ctx,
+          );
+        });
+      },
+    );
 
     it("reports only newly uploaded asset URLs on edit", async () => {
       await withPng(async (file) => {

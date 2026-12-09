@@ -38,7 +38,7 @@ import {
   pushAttachments,
   renderAttachOutput,
 } from "../attach.js";
-import { takeBody, truncateBody, withBodyArgs } from "../body.js";
+import { takeBodySource, truncateBody, withBodyArgs } from "../body.js";
 import { fetchCreatedComment } from "../comment.js";
 import { parseFields, type ExtraFieldSpec } from "../fields.js";
 import { formatCountLine } from "../format.js";
@@ -681,7 +681,8 @@ async function createIssue(
   const title = getFlag(args, "--title");
   if (!title) throw new AxiError("--title is required", "VALIDATION_ERROR");
 
-  const body = takeBody(args, ATTACH_BODY_OPTIONS);
+  const bodySource = takeBodySource(args, ATTACH_BODY_OPTIONS);
+  const body = bodySource?.text;
   // gh cannot prompt for a body without a terminal, so it rejects a bare
   // --title with a generic error. Fail here with a structured one instead.
   if (body === undefined && attachments.length === 0) {
@@ -701,8 +702,7 @@ async function createIssue(
     resolvedType = await resolveIssueType(typeName, ctx);
   }
 
-  const bodyToForward =
-    body !== undefined || attachments.length > 0 ? (body ?? "") : undefined;
+  const bodyToForward = attachments.length > 0 ? (bodySource ?? "") : body;
 
   return withBodyArgs(bodyToForward, async (bodyArgs) => {
     const ghArgs = ["issue", "create", "--title", title, ...bodyArgs];
@@ -822,7 +822,8 @@ async function editIssue(
   const num = requireNumber(getPositional(args, 1), "issue");
 
   const title = getFlag(args, "--title");
-  const body = takeBody(args, ATTACH_BODY_OPTIONS);
+  const bodySource = takeBodySource(args, ATTACH_BODY_OPTIONS);
+  const body = bodySource?.text;
   const addLabels = getAllFlags(args, "--add-label");
   const removeLabels = getAllFlags(args, "--remove-label");
   const addAssignees = getAllFlags(args, "--add-assignee");
@@ -860,7 +861,8 @@ async function editIssue(
     issueNodeId = current.id;
   }
 
-  return withBodyArgs(body, async (bodyArgs) => {
+  const bodyToForward = attachments.length > 0 ? bodySource : body;
+  return withBodyArgs(bodyToForward, async (bodyArgs) => {
     const ghArgs = ["issue", "edit", String(num)];
     if (title) ghArgs.push("--title", title);
     ghArgs.push(...bodyArgs);
@@ -1245,9 +1247,14 @@ async function commentOnIssue(
   attachments: string[],
 ): Promise<string> {
   const num = requireNumber(getPositional(args, 1), "issue");
-  const body = takeBody(args, attachBodyOptions(attachments.length === 0));
+  const bodySource = takeBodySource(
+    args,
+    attachBodyOptions(attachments.length === 0),
+  );
+  const body = bodySource?.text;
 
-  return withBodyArgs(body, async (bodyArgs) => {
+  const bodyToForward = attachments.length > 0 ? bodySource : body;
+  return withBodyArgs(bodyToForward, async (bodyArgs) => {
     const ghArgs = ["issue", "comment", String(num), ...bodyArgs];
     pushAttachments(ghArgs, attachments);
     let commentOutput: string;
