@@ -384,6 +384,36 @@ describe("prCommand", () => {
       ).rejects.toThrow("unknown flag for gh-axi pr close: --json");
     });
 
+    it("accepts default columns and adds headRefName/baseRefName in --fields", async () => {
+      mockedGhJson.mockResolvedValue([
+        {
+          number: 7,
+          title: "Fix",
+          state: "OPEN",
+          author: { login: "alice" },
+          isDraft: false,
+          reviewDecision: "APPROVED",
+          headRefName: "fix/login",
+          baseRefName: "dev",
+        },
+      ]);
+
+      // The gh-style list, where number and title are already default columns.
+      const result = await prCommand(
+        ["list", "--fields", "number,title,headRefName,baseRefName"],
+        ctx,
+      );
+
+      const callArgs = mockedGhJson.mock.calls[0][0] as string[];
+      const jsonFields = callArgs[callArgs.indexOf("--json") + 1].split(",");
+      expect(jsonFields.filter((f) => f === "number")).toHaveLength(1);
+      expect(jsonFields).toEqual(
+        expect.arrayContaining(["headRefName", "baseRefName"]),
+      );
+      expect(result).toContain("fix/login");
+      expect(result).toContain("dev");
+    });
+
     it("throws VALIDATION_ERROR for unknown --fields", async () => {
       await expect(
         prCommand(["list", "--fields", "fakeField"], ctx),
