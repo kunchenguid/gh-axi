@@ -1293,6 +1293,41 @@ describe("prCommand", () => {
     });
   });
 
+  describe("reopen", () => {
+    it("forwards --comment to gh pr reopen", async () => {
+      mockedGhJson.mockResolvedValue({ state: "CLOSED" });
+      mockedGhExec.mockResolvedValue("");
+
+      const result = await prCommand(
+        ["reopen", "10", "--comment", "Reopened: still needed"],
+        ctx,
+      );
+
+      expect(mockedGhExec).toHaveBeenCalledWith(
+        ["pr", "reopen", "10", "--comment", "Reopened: still needed"],
+        ctx,
+      );
+      expect(result).toContain("reopened");
+    });
+
+    it("says --comment was not posted when the PR is already open", async () => {
+      mockedGhJson.mockResolvedValue({ state: "OPEN" });
+
+      const result = await prCommand(["reopen", "10", "--comment=x"], ctx);
+
+      expect(result).toContain("already: true");
+      expect(result).toContain("--comment not applied");
+      expect(mockedGhExec).not.toHaveBeenCalled();
+    });
+
+    it("rejects a blank --comment before calling gh", async () => {
+      await expect(
+        prCommand(["reopen", "10", "--comment", ""], ctx),
+      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+      expect(mockedGhJson).not.toHaveBeenCalled();
+    });
+  });
+
   describe("ready", () => {
     it("marks a draft PR ready without --undo (unchanged behaviour)", async () => {
       mockedGhJson.mockResolvedValue({ isDraft: true });
