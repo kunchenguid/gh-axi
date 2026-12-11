@@ -468,7 +468,7 @@ export const PR_FLAGS: Record<string, readonly string[]> = {
   diff: ["--full", "--patch"],
   checkout: [],
   ready: ["--undo"],
-  reopen: [],
+  reopen: ["--comment"],
   comment: ["--body", "--body-file", "--attach"],
   "update-branch": [],
   revert: [],
@@ -488,6 +488,8 @@ flags{create}:
 flags{edit}:
   --title <text>, --body <text> or --body-file <path>, --attach <path[#alt]> (repeatable; image/video; requires gh >= 2.99.0), --add-label <name> (repeatable), --remove-label <name> (repeatable), --add-assignee <login> (repeatable), --remove-assignee <login> (repeatable), --add-reviewer <login> (repeatable), --remove-reviewer <login> (repeatable), --milestone, --base <branch> (retarget the PR)
 flags{close}:
+  --comment <text>
+flags{reopen}:
   --comment <text>
 flags{merge}:
   --method <merge|squash|rebase>, --merge, --squash, --rebase, --auto, --admin (use administrator privileges to bypass merge requirements; cannot combine with --auto), --delete-branch, --body <text> or --body-file <path>, --subject, --match-head-commit <SHA> (require the PR head to match before merging)
@@ -1495,6 +1497,7 @@ async function prReady(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 async function prReopen(args: string[], ctx?: RepoContext): Promise<string> {
+  const comment = takeSingleRequiredFlag(args, "--comment");
   const num = takeNumber(args, "PR");
 
   // Idempotent: check current state
@@ -1507,8 +1510,23 @@ async function prReopen(args: string[], ctx?: RepoContext): Promise<string> {
     return renderOutput([
       renderDetail(
         "pull_request",
-        { number: num, state: "open", already: true },
-        [field("number"), field("state"), field("already")],
+        {
+          number: num,
+          state: "open",
+          already: true,
+          // Nothing is sent to gh for an open PR, so say a comment was dropped.
+          ...(comment
+            ? {
+                note: "--comment not applied (use `pr comment` to post the comment)",
+              }
+            : {}),
+        },
+        [
+          field("number"),
+          field("state"),
+          field("already"),
+          ...(comment ? [field("note")] : []),
+        ],
       ),
       renderHelp(
         getSuggestions({ domain: "pr", action: "reopen", id: num, repo: ctx }),
@@ -1516,7 +1534,9 @@ async function prReopen(args: string[], ctx?: RepoContext): Promise<string> {
     ]);
   }
 
-  await ghExec(["pr", "reopen", String(num)], ctx);
+  const ghArgs = ["pr", "reopen", String(num)];
+  if (comment) ghArgs.push("--comment", comment);
+  await ghExec(ghArgs, ctx);
   return renderOutput([
     renderDetail("reopened", { number: num, status: "ok" }, [
       field("number"),

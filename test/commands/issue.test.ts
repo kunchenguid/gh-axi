@@ -1468,6 +1468,39 @@ describe("issueCommand", () => {
     );
   });
 
+  describe("reopen", () => {
+    it("forwards --comment to gh issue reopen", async () => {
+      mockedGhJson.mockResolvedValueOnce({ state: "closed" });
+      mockedGhJson.mockResolvedValueOnce({ number: 10, state: "open" });
+      mockedGhExec.mockResolvedValue("");
+
+      const result = await issueCommand(
+        ["reopen", "10", "--comment", "Reopened: the fix regressed"],
+        ctx,
+      );
+
+      expect(mockedGhExec).toHaveBeenCalledWith(
+        ["issue", "reopen", "10", "--comment", "Reopened: the fix regressed"],
+        ctx,
+      );
+      expect(result).toContain("open");
+    });
+
+    it("says --comment was not posted when the issue is already open", async () => {
+      mockedGhJson.mockResolvedValueOnce({ state: "open" });
+      mockedGhJson.mockResolvedValueOnce({ number: 10, state: "open" });
+
+      const result = await issueCommand(
+        ["reopen", "10", "--comment", "x"],
+        ctx,
+      );
+
+      expect(result).toContain("Already open");
+      expect(result).toContain("--comment not applied");
+      expect(mockedGhExec).not.toHaveBeenCalled();
+    });
+  });
+
   describe("close", () => {
     it("returns already closed when issue is already closed (idempotent)", async () => {
       // First call: check current state

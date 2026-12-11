@@ -115,6 +115,8 @@ flags{edit}:
   --title, --body <text> or --body-file <path>, --attach <path[#alt]> (repeatable; image/video; requires gh >= 2.99.0), --add-label <name> (repeatable), --remove-label <name> (repeatable), --add-assignee <login> (repeatable), --remove-assignee <login> (repeatable), --milestone, --type <name>, --no-type, --add-blocked-by <number|url> (repeatable), --remove-blocked-by <number|url> (repeatable), --add-blocking <number|url> (repeatable), --remove-blocking <number|url> (repeatable)
 flags{close}:
   --reason <completed|not_planned|duplicate>, --duplicate-of <number|url> (implies --reason duplicate; requires gh >= 2.88.0), --comment <text>
+flags{reopen}:
+  --comment <text>
 flags{comment}:
   --body <text> or --body-file <path> (required unless --attach), --attach <path[#alt]> (repeatable; image/video; requires gh >= 2.99.0)
 flags{transfer}:
@@ -194,7 +196,7 @@ export const ISSUE_FLAGS: Record<string, readonly string[]> = {
     "--remove-blocking",
   ],
   close: ["--reason", "--duplicate-of", "--comment"],
-  reopen: [],
+  reopen: ["--comment"],
   comment: ["--body", "--body-file", "--attach"],
   delete: [],
   lock: [],
@@ -1193,6 +1195,7 @@ async function closeIssue(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 async function reopenIssue(args: string[], ctx?: RepoContext): Promise<string> {
+  const comment = takeSingleRequiredFlag(args, "--comment");
   const num = requireNumber(getPositional(args, 1), "issue");
 
   // Idempotent: check current state
@@ -1206,10 +1209,17 @@ async function reopenIssue(args: string[], ctx?: RepoContext): Promise<string> {
       ctx,
     );
     const blocks: string[] = [
-      renderDetail("issue", { ...item, _message: "Already open" }, [
-        ...stateResultSchema,
-        field("_message", "message"),
-      ]),
+      renderDetail(
+        "issue",
+        {
+          ...item,
+          // Nothing is sent to gh for an open issue, so say a comment was dropped.
+          _message: comment
+            ? "Already open; --comment not applied (use `issue comment` to post the comment)"
+            : "Already open",
+        },
+        [...stateResultSchema, field("_message", "message")],
+      ),
     ];
     const help = getSuggestions({
       domain: "issue",
@@ -1221,7 +1231,9 @@ async function reopenIssue(args: string[], ctx?: RepoContext): Promise<string> {
     return renderOutput(blocks);
   }
 
-  await ghExec(["issue", "reopen", String(num)], ctx);
+  const ghArgs = ["issue", "reopen", String(num)];
+  if (comment) ghArgs.push("--comment", comment);
+  await ghExec(ghArgs, ctx);
 
   const item = await ghJson<Record<string, unknown>>(
     ["issue", "view", String(num), "--json", "number,state"],
