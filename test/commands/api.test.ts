@@ -50,6 +50,65 @@ describe("apiCommand", () => {
     );
   });
 
+  it("defaults graphql to POST so the query runs instead of returning the schema (#180)", async () => {
+    mockedGhExec.mockResolvedValue('{"data":{"viewer":{"login":"octo"}}}');
+
+    const result = await apiCommand([
+      "graphql",
+      "--raw-field",
+      "query=query{viewer{login}}",
+      "--jq",
+      ".data.viewer.login",
+    ]);
+
+    expect(mockedGhExec.mock.calls[0][0]).toEqual([
+      "api",
+      "graphql",
+      "--method",
+      "POST",
+      "--raw-field",
+      "query=query{viewer{login}}",
+      "--jq",
+      ".data.viewer.login",
+    ]);
+    expect(result).toContain("octo");
+  });
+
+  it("treats /graphql as graphql so extra fields become GraphQL variables", async () => {
+    mockedGhExec.mockResolvedValue("{}");
+
+    await apiCommand([
+      "/graphql",
+      "--raw-field",
+      "query=query($id:ID!){node(id:$id){id}}",
+      "--raw-field",
+      "id=PVT_1",
+    ]);
+
+    const ghArgs = mockedGhExec.mock.calls[0][0];
+    expect(ghArgs.slice(0, 4)).toEqual(["api", "graphql", "--method", "POST"]);
+  });
+
+  it("keeps an explicit method on graphql and GET for other paths", async () => {
+    mockedGhExec.mockResolvedValue("{}");
+
+    await apiCommand(["GET", "graphql"]);
+    await apiCommand(["/repos/octo/graphql", "--field", "per_page=1"]);
+
+    expect(mockedGhExec.mock.calls[0][0]).toEqual([
+      "api",
+      "graphql",
+      "--method",
+      "GET",
+    ]);
+    expect(mockedGhExec.mock.calls[1][0].slice(0, 4)).toEqual([
+      "api",
+      "/repos/octo/graphql",
+      "--method",
+      "GET",
+    ]);
+  });
+
   it("uses explicit method when provided", async () => {
     mockedGhExec.mockResolvedValue("{}");
 
