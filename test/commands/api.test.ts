@@ -361,6 +361,80 @@ describe("apiCommand", () => {
     expect(result).toContain("https://api.github.com/x");
   });
 
+  it("accepts gh api's short and long spellings (-f, -F, -H, -q, -t, --method)", async () => {
+    mockedGhExec.mockResolvedValue('"ok"');
+
+    // A command copied from gh, where -f is the string field and -F the typed one.
+    await apiCommand([
+      "--method",
+      "PATCH",
+      "/repos/octo/repo/issues/1",
+      "-f",
+      "title=1",
+      "-F",
+      "locked=true",
+      "-H",
+      "Accept:application/json",
+      "-q",
+      ".title",
+    ]);
+
+    expect(mockedGhExec.mock.calls[0][0]).toEqual([
+      "api",
+      "/repos/octo/repo/issues/1",
+      "--method",
+      "PATCH",
+      "--field",
+      "locked=true",
+      "--raw-field",
+      "title=1",
+      "--header",
+      "Accept:application/json",
+      "--jq",
+      ".title",
+    ]);
+  });
+
+  it("accepts -f=<key=value> and -t as --template", async () => {
+    mockedGhExec.mockResolvedValue("x");
+
+    await apiCommand([
+      "POST",
+      "/repos/octo/repo/issues/1/reactions",
+      "-f=content=+1",
+      "-t",
+      "{{.content}}",
+    ]);
+
+    expect(mockedGhExec.mock.calls[0][0]).toEqual([
+      "api",
+      "/repos/octo/repo/issues/1/reactions",
+      "--method",
+      "POST",
+      "--raw-field",
+      "content=+1",
+      "--template",
+      "{{.content}}",
+    ]);
+  });
+
+  it("treats an alias and its long form as the same single-value flag", async () => {
+    await expect(
+      apiCommand(["/repos/octo/repo", "-q", ".name", "--jq", ".id"]),
+    ).rejects.toThrow("--jq may only be given once");
+    await expect(
+      apiCommand(["-X", "POST", "--method", "PUT", "/repos/octo/repo"]),
+    ).rejects.toThrow("--method may only be given once");
+    expect(mockedGhExec).not.toHaveBeenCalled();
+  });
+
+  it("names the alias the caller wrote when its value is missing", async () => {
+    await expect(
+      apiCommand(["POST", "/repos/octo/repo/issues", "-f"]),
+    ).rejects.toThrow("-f requires a value");
+    expect(mockedGhExec).not.toHaveBeenCalled();
+  });
+
   it("rejects an unknown flag instead of silently ignoring it", async () => {
     await expect(
       apiCommand(["/repos/octo/repo", "--bogus", "x"]),

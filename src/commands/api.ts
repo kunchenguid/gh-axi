@@ -10,7 +10,7 @@ description: Make an authenticated GitHub API request. Defaults to GET if no met
 methods[6]:
   GET, POST, PUT, PATCH, DELETE, HEAD
 flags[10]:
-  -X <method> or -X=<method> (alias for the positional method; give once and do not combine with a positional method), --field <key=value> (repeatable; typed: numbers, true, false and null become JSON values), --raw-field <key=value> (repeatable; always sent as a string, e.g. content=+1), --header <key:value> (repeatable), --input <file> (raw JSON request body; use "-" for stdin), --paginate, --allow-escape-sequences (allow gh to print terminal escape sequences), --jq <expression>, --template <format>, --full (preserve complete field values and response bodies without truncation)
+  -X <method>, --method <method> or -X=<method> (alias for the positional method; give once and do not combine with a positional method), -F, --field <key=value> (repeatable; typed: numbers, true, false and null become JSON values), -f, --raw-field <key=value> (repeatable; always sent as a string, e.g. content=+1), -H, --header <key:value> (repeatable), --input <file> (raw JSON request body; use "-" for stdin), --paginate, --allow-escape-sequences (allow gh to print terminal escape sequences), -q, --jq <expression>, -t, --template <format>, --full (preserve complete field values and response bodies without truncation)
 examples:
   gh-axi api /repos/{owner}/{repo}
   gh-axi api POST /repos/{owner}/{repo}/issues --field title="Bug report"
@@ -25,6 +25,19 @@ const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
 
 /** The `gh api` short flag for HTTP method, equivalent to the positional method. */
 const METHOD_FLAG = "-X";
+
+/**
+ * `gh api`'s other spellings of the flags below, so a command copied from gh
+ * works unchanged. Each maps to the canonical name the parser handles.
+ */
+const FLAG_ALIASES: Record<string, string> = {
+  "--method": METHOD_FLAG,
+  "-F": "--field",
+  "-f": "--raw-field",
+  "-H": "--header",
+  "-q": "--jq",
+  "-t": "--template",
+};
 
 /** Value flags that may be given more than once, each occurrence forwarded to gh. */
 const REPEATABLE_VALUE_FLAGS = new Set(["--field", "--raw-field", "--header"]);
@@ -52,6 +65,9 @@ const SUPPORTED_FLAGS = [
   ...BOOL_FLAGS,
   ...LOCAL_BOOL_FLAGS,
 ];
+
+/** Every accepted spelling, for error messages and `--input` value checks. */
+const ACCEPTED_FLAGS = [...SUPPORTED_FLAGS, ...Object.keys(FLAG_ALIASES)];
 
 /** The flag's name without any `=value` suffix, so errors never echo a value. */
 function flagName(arg: string): string {
@@ -102,7 +118,10 @@ function parseArgs(args: string[]): ParsedApiArgs {
       parsed.positionals.push(arg);
       continue;
     }
-    const name = flagName(arg);
+    // `written` is the spelling the caller used (kept for error messages);
+    // `name` is its canonical form, so aliases such as `-f` share one path.
+    const written = flagName(arg);
+    const name = FLAG_ALIASES[written] ?? written;
     if (BOOL_FLAGS.has(name)) {
       if (name !== arg)
         throw new AxiError(`${name} does not take a value`, "VALIDATION_ERROR");
@@ -121,34 +140,34 @@ function parseArgs(args: string[]): ParsedApiArgs {
       !SINGLE_VALUE_FLAGS.has(name)
     ) {
       throw new AxiError(
-        `unknown flag ${name} for gh-axi api. Supported flags: ${SUPPORTED_FLAGS.join(", ")}`,
+        `unknown flag ${written} for gh-axi api. Supported flags: ${ACCEPTED_FLAGS.join(", ")}`,
         "VALIDATION_ERROR",
       );
     }
     // `--flag=value` carries its own value; `--flag value` consumes the next arg.
     let value: string;
-    if (name === arg) {
+    if (written === arg) {
       const next = args[i + 1];
       if (
         next === undefined ||
-        (name === "--input" && SUPPORTED_FLAGS.includes(flagName(next)))
+        (name === "--input" && ACCEPTED_FLAGS.includes(flagName(next)))
       )
-        throw new AxiError(`${name} requires a value`, "VALIDATION_ERROR");
+        throw new AxiError(`${written} requires a value`, "VALIDATION_ERROR");
       value = next;
       i++;
     } else {
-      value = arg.slice(name.length + 1);
+      value = arg.slice(written.length + 1);
     }
     if (name === METHOD_FLAG) {
       if (parsed.method !== undefined)
         throw new AxiError(
-          `${name} may only be given once`,
+          `${written} may only be given once`,
           "VALIDATION_ERROR",
         );
       const upper = value.toUpperCase();
       if (!HTTP_METHODS.has(upper)) {
         throw new AxiError(
-          `${name} ${value} is not a supported HTTP method. Supported: ${[...HTTP_METHODS].join(", ")}`,
+          `${written} ${value} is not a supported HTTP method. Supported: ${[...HTTP_METHODS].join(", ")}`,
           "VALIDATION_ERROR",
         );
       }
@@ -165,13 +184,13 @@ function parseArgs(args: string[]): ParsedApiArgs {
       const key = SINGLE_VALUE_FLAG_KEYS[name];
       if (parsed[key] !== undefined)
         throw new AxiError(
-          `${name} may only be given once`,
+          `${written} may only be given once`,
           "VALIDATION_ERROR",
         );
       // An empty value (an unset shell variable) is a no-op filter for gh that
       // would still suppress the default field stripping here.
       if (value.trim() === "")
-        throw new AxiError(`${name} requires a value`, "VALIDATION_ERROR");
+        throw new AxiError(`${written} requires a value`, "VALIDATION_ERROR");
       parsed[key] = value;
     }
   }
