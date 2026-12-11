@@ -60,7 +60,7 @@ subcommands[7]:
 note:
   manages existing runs; to trigger (dispatch) a workflow, use \`gh-axi workflow run <name> --ref <ref>\`
 flags{list}:
-  --workflow, --branch, --status, --event, --user, --commit, --limit (default 10), --fields <a,b,c>
+  --workflow, --branch, --status, --event, --user, --commit, --limit (default 10), --fields <a,b,c> or --json <a,b,c>
 flags{view}:
   --job <job-id>, --attempt <n> (select a historical run attempt; output names the run, attempt and head sha, and a mismatch fails), --log (or --verbose), --log-failed, --lines <start>-<end> (opt-in 1-indexed inclusive line range for --log/--log-failed/--verbose; omitted means output is unchanged), --conclusion <success|failure|cancelled|skipped> (filter jobs by conclusion)
   long --log/--log-failed output keeps the tail and may include full_log for grep searches; --lines returns that range instead and does not save the rest of the log

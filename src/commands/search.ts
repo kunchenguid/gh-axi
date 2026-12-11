@@ -191,9 +191,9 @@ query:
 flags{common}:
   --repo, --owner, --state, --label, --assignee, --author, --sort, --limit <n> (default 1000)
 flags{issues}:
-  --fields <a,b,c> (extra columns: assignees, authorAssociation, body, closedAt, commentsCount, isLocked, updatedAt, url)
+  --fields <a,b,c> or --json <a,b,c> (extra columns: assignees, authorAssociation, body, closedAt, commentsCount, isLocked, updatedAt, url)
 flags{prs}:
-  --draft, --review, --fields <a,b,c> (extra columns: the issues set plus isDraft, labels)
+  --draft, --review, --fields <a,b,c> or --json <a,b,c> (extra columns: the issues set plus isDraft, labels)
 flags{repos}:
   --language, --stars (e.g. ">100")
 flags{code}:

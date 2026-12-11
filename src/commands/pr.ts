@@ -478,7 +478,7 @@ export const PR_HELP = `usage: gh-axi pr <subcommand> [flags]
 subcommands[15]:
   list, view <number>, create, edit <number>, close <number>, merge <number>, review <number>, checks <number>, diff <number>, checkout <number>, ready <number>, reopen <number>, comment <number>, update-branch <number>, revert <number>
 flags{list}:
-  --state <open|closed|all>, --label (repeatable), --assignee, --author, --base, --head, --draft, --limit <n> (default 30), --fields <a,b,c>
+  --state <open|closed|all>, --label (repeatable), --assignee, --author, --base, --head, --draft, --limit <n> (default 30), --fields <a,b,c> or --json <a,b,c>
 flags{view}:
   --comments, --reviews (show review submissions and inline review comments), --checks (show the detailed check rollup), --full (show complete body without truncation), --fields <a,b,c> or --json <a,b,c> (select gh JSON fields as TOON, with complete values; cannot combine with --comments, --reviews, --checks or --full)
 fields{view}:

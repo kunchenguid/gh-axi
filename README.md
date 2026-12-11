@@ -133,7 +133,7 @@ For multi-line variable values, pipe stdin to `gh-axi variable set <name>`; `--b
 
 `gh-axi pr view <number> --fields <a,b,c>` selects exactly the named `gh pr view --json` fields and renders them under `pull_request` as TOON, preserving field names, nested metadata and complete values. `gh-axi pr --help` lists the available fields. Missing, blank or unknown fields and repeated `--fields` flags are rejected locally. This opt-in mode cannot combine with `--comments`, `--reviews`, `--checks` or `--full`. Without `--fields`, the default view and those modes are unchanged.
 
-`--json <a,b,c>` is accepted as gh's spelling of `--fields <a,b,c>` on every command that takes `--fields` (`pr view`/`list`, `issue view`/`list`, `run list`, `search issues`/`prs`); the output stays TOON.
+`--json <a,b,c>` is accepted as gh's spelling of `--fields <a,b,c>` on every command that takes `--fields` (`pr view`/`list`, `issue view`/`list`, `run list`, `search issues`/`prs`, `gist list`); the output stays TOON.
 
 `gh-axi issue view <number> --fields <a,b,c>` does the same for issues, under `issue`: for example `--fields blockedBy,blocking` returns the native issue dependencies. `gh-axi issue --help` lists the available fields, and the mode cannot combine with `--comments` or `--full`.
 
