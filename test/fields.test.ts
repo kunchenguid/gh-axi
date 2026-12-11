@@ -79,4 +79,18 @@ describe("parseFields", () => {
     expect(result.extraDefs).toHaveLength(1);
     expect(result.extraJsonKeys).toEqual(["body"]);
   });
+
+  it("accepts already-shown columns without adding them", () => {
+    const result = parseFields("number,title,body", available, [
+      "number",
+      "title",
+    ]);
+    expect(result.extraJsonKeys).toEqual(["body"]);
+  });
+
+  it("names the always-shown columns when a field is unknown", () => {
+    expect(() => parseFields("headSha", available, ["number"])).toThrow(
+      /always shown: number/,
+    );
+  });
 });
