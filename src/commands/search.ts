@@ -1,7 +1,12 @@
 import type { RepoContext } from "../context.js";
 import { ghJson } from "../gh.js";
 import { AxiError } from "../errors.js";
-import { getFlag, hasFlag, rejectUnknownFlags } from "../args.js";
+import {
+  getFlag,
+  hasFlag,
+  rejectUnknownFlags,
+  aliasJsonToFields,
+} from "../args.js";
 import {
   field,
   boolYesNo,
@@ -186,9 +191,9 @@ query:
 flags{common}:
   --repo, --owner, --state, --label, --assignee, --author, --sort, --limit <n> (default 1000)
 flags{issues}:
-  --fields <a,b,c> (extra columns: assignees, authorAssociation, body, closedAt, commentsCount, isLocked, updatedAt, url)
+  --fields <a,b,c> or --json <a,b,c> (extra columns: assignees, authorAssociation, body, closedAt, commentsCount, isLocked, updatedAt, url)
 flags{prs}:
-  --draft, --review, --fields <a,b,c> (extra columns: the issues set plus isDraft, labels)
+  --draft, --review, --fields <a,b,c> or --json <a,b,c> (extra columns: the issues set plus isDraft, labels)
 flags{repos}:
   --language, --stars (e.g. ">100")
 flags{code}:
@@ -661,6 +666,7 @@ export async function searchCommand(
   const sub = args[0];
 
   if (sub === "--help" || sub === undefined) return SEARCH_HELP;
+  aliasJsonToFields(args, SEARCH_FLAGS[sub]);
 
   switch (sub) {
     case "issues":

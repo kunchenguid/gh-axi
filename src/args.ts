@@ -221,6 +221,25 @@ export function takeNumber(args: string[], label: string): number {
 }
 
 /**
+ * Rewrite gh's `--json <a,b,c>` to gh-axi's `--fields <a,b,c>` in place, for a
+ * subcommand whose `known` flags include `--fields`. Agents trained on gh reach
+ * for `--json` first; only the flag name maps and the output stays TOON.
+ * `--` ends the scan.
+ */
+export function aliasJsonToFields(
+  args: string[],
+  known: readonly string[] | undefined,
+): void {
+  if (!known?.includes("--fields")) return;
+  for (let i = 0; i < args.length; i++) {
+    const tok = args[i];
+    if (tok === "--") return;
+    if (tok === "--json") args[i] = "--fields";
+    else if (tok.startsWith("--json=")) args[i] = `--fields=${tok.slice(7)}`;
+  }
+}
+
+/**
  * Reject flags in `args` that are not listed in `known`, after the subcommand
  * has parsed the flags it recognizes. Positionals and `--help`/`-h` always
  * pass; `--` ends flag scanning. Value forms (`--flag=v`) are matched by flag

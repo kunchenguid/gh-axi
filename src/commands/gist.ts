@@ -1,7 +1,13 @@
 import { encode } from "@toon-format/toon";
 import { ghJson, ghExec, ghExecWithStdin } from "../gh.js";
 import { AxiError } from "../errors.js";
-import { hasFlag, takeFlag, takeBoolFlag, takeAllFlags } from "../args.js";
+import {
+  hasFlag,
+  takeFlag,
+  takeBoolFlag,
+  takeAllFlags,
+  aliasJsonToFields,
+} from "../args.js";
 import {
   field,
   custom,
@@ -24,7 +30,7 @@ export const GIST_HELP = `usage: gh-axi gist <subcommand> [flags]
 subcommands[7]:
   list, view <id|url>, edit <id|url>, rename <id|url> <old> <new>, create, delete <id|url>, clone <id|url>
 flags{list}:
-  --limit <n> (default 100), --public, --secret, --fields <field,...>
+  --limit <n> (default 100), --public, --secret, --fields <field,...> or --json <field,...>
 flags{view}:
   --files (file names only), -f/--filename <name> (single file), --full (no truncation), -r/--raw (no-op), -w/--web (rejected)
 flags{edit}:
@@ -338,6 +344,7 @@ async function listGists(args: string[]): Promise<string> {
 
   // Let parseFields throw AxiError on unknown fields so the process exits
   // non-zero — matching every sibling command family (issue.ts:226, run.ts:207).
+  aliasJsonToFields(args, ["--fields"]);
   const fieldsArg = takeFlag(args, "--fields");
   const { extraDefs } = parseFields(fieldsArg, EXTRA_FIELDS);
 

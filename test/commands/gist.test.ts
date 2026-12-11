@@ -783,6 +783,16 @@ describe("gistCommand", () => {
       expect(header).toContain("owner");
     });
 
+    it("accepts gh's --json as --fields (#264)", async () => {
+      mockedGhJson.mockResolvedValue([gist()]);
+      const result = await gistCommand(["list", "--json", "url,owner"]);
+      const header = result
+        .split("\n")
+        .find((l) => l.includes("gists[") && l.includes("{"));
+      expect(header).toContain("url");
+      expect(header).toContain("owner");
+    });
+
     it("rejects unknown --fields values", async () => {
       mockedGhJson.mockResolvedValue([gist()]);
       await expect(gistCommand(["list", "--fields", "nope"])).rejects.toThrow(
