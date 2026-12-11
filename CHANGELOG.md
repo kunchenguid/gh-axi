@@ -18,6 +18,15 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.54](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.53...gh-axi-v0.1.54) (2026-12-11)
+
+
+### Features
+
+* accept gh's --json as an alias for --fields ([#284](https://github.com/kunchenguid/gh-axi/issues/284)) ([4aeba02](https://github.com/kunchenguid/gh-axi/commit/4aeba0284e795e0a572b1a0ec933bdca48ad63f3))
+* **api:** accept gh api's -f, -F, -H, -q, -t and --method spellings ([#283](https://github.com/kunchenguid/gh-axi/issues/283)) ([b771423](https://github.com/kunchenguid/gh-axi/commit/b7714230af6be0ebd09b992ff903fdb2a96360d2))
+* **issue,pr:** forward --comment on reopen ([#281](https://github.com/kunchenguid/gh-axi/issues/281)) ([39d3689](https://github.com/kunchenguid/gh-axi/commit/39d36893bbfb57a6101c656ac62bf91ed08eaee5))
+
 ## [0.1.53](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.52...gh-axi-v0.1.53) (2026-12-01)
 
 
