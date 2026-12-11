@@ -12,7 +12,12 @@ import {
   AxiError,
   MutationFollowupError,
 } from "../errors.js";
-import { takeBody, truncateBody, withBodyArgs } from "../body.js";
+import {
+  takeBody,
+  takeBodySource,
+  truncateBody,
+  withBodyArgs,
+} from "../body.js";
 import { fetchCreatedComment } from "../comment.js";
 import {
   ATTACH_BODY_OPTIONS,
@@ -735,7 +740,8 @@ async function prCreate(
 ): Promise<string> {
   const title = takeFlag(args, "--title");
   if (!title) throw new AxiError("--title is required", "VALIDATION_ERROR");
-  const body = takeBody(args, ATTACH_BODY_OPTIONS);
+  const bodySource = takeBodySource(args, ATTACH_BODY_OPTIONS);
+  const body = bodySource?.text;
   // gh cannot prompt for a body without a terminal, so it rejects a bare
   // --title with a generic error. Fail here with a structured one instead.
   if (body === undefined && attachments.length === 0) {
@@ -750,8 +756,7 @@ async function prCreate(
   const milestone = takeFlag(args, "--milestone");
   const projects = takeAllFlags(args, "--project");
 
-  const bodyToForward =
-    body !== undefined || attachments.length > 0 ? (body ?? "") : undefined;
+  const bodyToForward = attachments.length > 0 ? (bodySource ?? "") : body;
 
   return withBodyArgs(bodyToForward, async (bodyArgs) => {
     const ghArgs = ["pr", "create", "--title", title, ...bodyArgs];
@@ -848,7 +853,8 @@ async function prEdit(
 ): Promise<string> {
   const num = takeNumber(args, "PR");
   const title = takeFlag(args, "--title");
-  const body = takeBody(args, ATTACH_BODY_OPTIONS);
+  const bodySource = takeBodySource(args, ATTACH_BODY_OPTIONS);
+  const body = bodySource?.text;
   const addLabels = takeAllFlags(args, "--add-label");
   const removeLabels = takeAllFlags(args, "--remove-label");
   const addAssignees = takeAllFlags(args, "--add-assignee");
@@ -866,7 +872,8 @@ async function prEdit(
     attachmentBaseline = current.body;
   }
 
-  return withBodyArgs(body, async (bodyArgs) => {
+  const bodyToForward = attachments.length > 0 ? bodySource : body;
+  return withBodyArgs(bodyToForward, async (bodyArgs) => {
     const ghArgs = ["pr", "edit", String(num)];
     if (title) ghArgs.push("--title", title);
     ghArgs.push(...bodyArgs);
@@ -1554,9 +1561,14 @@ async function prComment(
   attachments: string[],
 ): Promise<string> {
   const num = takeNumber(args, "PR");
-  const body = takeBody(args, attachBodyOptions(attachments.length === 0));
+  const bodySource = takeBodySource(
+    args,
+    attachBodyOptions(attachments.length === 0),
+  );
+  const body = bodySource?.text;
 
-  return withBodyArgs(body, async (bodyArgs) => {
+  const bodyToForward = attachments.length > 0 ? bodySource : body;
+  return withBodyArgs(bodyToForward, async (bodyArgs) => {
     const ghArgs = ["pr", "comment", String(num), ...bodyArgs];
     pushAttachments(ghArgs, attachments);
     let commentOutput: string;

@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { decode } from "@toon-format/toon";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
@@ -2463,6 +2463,50 @@ describe("issueCommand", () => {
         expect(result).toContain(assetUrl);
       });
     });
+
+    it.each([
+      [
+        "create",
+        ["create", "--title", "UI bug"],
+        "https://github.com/octo/repo/issues/99\n",
+      ],
+      ["edit", ["edit", "99"], ""],
+      [
+        "comment",
+        ["comment", "99"],
+        "https://github.com/octo/repo/issues/99#issuecomment-12345\n",
+      ],
+    ])(
+      "forwards the body file path on %s so relative attachment references resolve against its directory",
+      async (_name, command, ghOutput) => {
+        await withPng(async (file) => {
+          const bodyFile = join(dirname(file), "body.md");
+          writeFileSync(bodyFile, "![After](./repro.png)", "utf8");
+          mockedGhExecWithAttachmentState.mockResolvedValue(ghOutput);
+          mockedGhJson.mockResolvedValue({
+            number: 99,
+            title: "UI bug",
+            state: "OPEN",
+            url: "https://github.com/octo/repo/issues/99",
+            labels: [],
+            assignees: [],
+            body: `![After](${assetUrl})`,
+            user: { login: "alice" },
+            created_at: "2026-01-01T00:00:00Z",
+          });
+
+          await issueCommand(
+            [...command, "--body-file", bodyFile, "--attach", file],
+            ctx,
+          );
+
+          expect(mockedGhExecWithAttachmentState).toHaveBeenCalledWith(
+            ["issue", ...command, "--body-file", bodyFile, "--attach", file],
+            ctx,
+          );
+        });
+      },
+    );
 
     it("reports only newly uploaded asset URLs on edit", async () => {
       await withPng(async (file) => {
