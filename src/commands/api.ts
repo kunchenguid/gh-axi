@@ -83,6 +83,7 @@ interface ParsedApiArgs {
   jq?: string;
   template?: string;
   method?: string;
+  methodFlag?: string;
   input?: string;
   booleanFlags: Set<string>;
   full: boolean;
@@ -172,6 +173,7 @@ function parseArgs(args: string[]): ParsedApiArgs {
         );
       }
       parsed.method = upper;
+      parsed.methodFlag = written;
     } else if (name === "--field") {
       parsed.fields.push(value);
     } else if (name === "--raw-field") {
@@ -220,6 +222,7 @@ export async function apiCommand(
     jq,
     template,
     method: methodFlag,
+    methodFlag: methodFlagName,
     input,
     booleanFlags,
     full,
@@ -236,7 +239,7 @@ export async function apiCommand(
   const methodGiven = HTTP_METHODS.has(positionals[0].toUpperCase());
   if (methodFlag !== undefined && methodGiven) {
     throw new AxiError(
-      "method given twice: use either -X <method> or the positional method, not both",
+      `method given twice: use either ${methodFlagName} <method> or the positional method, not both`,
       "VALIDATION_ERROR",
     );
   }

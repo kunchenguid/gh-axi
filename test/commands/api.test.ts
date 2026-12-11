@@ -109,6 +109,11 @@ describe("apiCommand", () => {
     await expect(
       apiCommand(["-X", "POST", "PUT", "/repos/octo/repo"]),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(
+      apiCommand(["--method", "PATCH", "POST", "/repos/octo/repo"]),
+    ).rejects.toThrow(
+      "method given twice: use either --method <method> or the positional method, not both",
+    );
     expect(mockedGhExec).not.toHaveBeenCalled();
   });
 
