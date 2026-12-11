@@ -28,6 +28,7 @@ import {
   takeBoolFlag,
   takeSingleRequiredFlag,
   rejectUnknownFlags,
+  aliasJsonToFields,
 } from "../args.js";
 import {
   ATTACH_BODY_OPTIONS,
@@ -105,7 +106,7 @@ subcommands[14]:
 flags{list}:
   --state <open|closed|all>, --label <name> (repeatable), --assignee <login>, --author <login>, --milestone <name>, --sort <created|updated|comments>, --limit <n> (default 30), --fields <a,b,c>
 flags{view}:
-  --comments, --full (show the complete issue body and comment bodies without truncation), --fields <a,b,c> (select gh JSON fields as TOON, with complete values; cannot combine with --comments or --full)
+  --comments, --full (show the complete issue body and comment bodies without truncation), --fields <a,b,c> or --json <a,b,c> (select gh JSON fields as TOON, with complete values; cannot combine with --comments or --full)
 fields{view}:
   ${[...ISSUE_VIEW_FIELDS].join(", ")}
 flags{create}:
@@ -1870,6 +1871,8 @@ export async function issueCommand(
     if (help.length > 0) blocks.push(renderHelp(help));
     return renderOutput(blocks);
   }
+
+  aliasJsonToFields(args, ISSUE_FLAGS[sub]);
 
   let attachments: string[] = [];
   if (

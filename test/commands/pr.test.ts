@@ -357,6 +357,33 @@ describe("prCommand", () => {
       expect(result).toContain("updated_at");
     });
 
+    it("accepts gh's --json as --fields and still renders TOON (#264)", async () => {
+      mockedGhJson.mockResolvedValue([
+        {
+          number: 1,
+          title: "Fix",
+          state: "OPEN",
+          author: { login: "alice" },
+          isDraft: false,
+          reviewDecision: "APPROVED",
+          updatedAt: "2024-01-02T00:00:00Z",
+        },
+      ]);
+
+      const result = await prCommand(["list", "--json", "updatedAt"], ctx);
+
+      const callArgs = mockedGhJson.mock.calls[0][0] as string[];
+      expect(callArgs[callArgs.indexOf("--json") + 1]).toContain("updatedAt");
+      expect(result).toContain("updated_at");
+      expect(() => JSON.parse(result)).toThrow();
+    });
+
+    it("still rejects --json on a subcommand without --fields", async () => {
+      await expect(
+        prCommand(["close", "1", "--json", "state"], ctx),
+      ).rejects.toThrow("unknown flag for gh-axi pr close: --json");
+    });
+
     it("throws VALIDATION_ERROR for unknown --fields", async () => {
       await expect(
         prCommand(["list", "--fields", "fakeField"], ctx),

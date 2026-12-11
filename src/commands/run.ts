@@ -5,7 +5,13 @@ import { encode } from "@toon-format/toon";
 import type { RepoContext } from "../context.js";
 import { ghJson, ghExec } from "../gh.js";
 import { AxiError } from "../errors.js";
-import { getFlag, hasFlag, takeFlag, rejectUnknownFlags } from "../args.js";
+import {
+  getFlag,
+  hasFlag,
+  takeFlag,
+  rejectUnknownFlags,
+  aliasJsonToFields,
+} from "../args.js";
 import { parseFields, type ExtraFieldSpec } from "../fields.js";
 import {
   field,
@@ -735,6 +741,7 @@ export async function runCommand(
   const sub = args[0];
 
   if (sub === "--help" || sub === undefined) return RUN_HELP;
+  aliasJsonToFields(args, RUN_FLAGS[sub]);
 
   switch (sub) {
     case "list":

@@ -13,6 +13,7 @@ import {
   getPositional,
   requireNumber,
   rejectUnknownFlags,
+  aliasJsonToFields,
 } from "../src/args.js";
 import { AxiError } from "../src/errors.js";
 
@@ -469,5 +470,33 @@ describe("requireNumber", () => {
         ),
       ).not.toThrow();
     });
+  });
+});
+
+describe("aliasJsonToFields", () => {
+  const known = ["--fields", "--limit"];
+
+  it("rewrites --json and --json= to --fields when the subcommand takes --fields", () => {
+    const args = ["view", "42", "--json", "state,body", "--json=url"];
+    aliasJsonToFields(args, known);
+    expect(args).toEqual([
+      "view",
+      "42",
+      "--fields",
+      "state,body",
+      "--fields=url",
+    ]);
+  });
+
+  it("leaves args alone when the subcommand has no --fields", () => {
+    const args = ["close", "42", "--json", "state"];
+    aliasJsonToFields(args, ["--comment"]);
+    expect(args).toEqual(["close", "42", "--json", "state"]);
+  });
+
+  it("stops at --", () => {
+    const args = ["--json", "a", "--", "--json"];
+    aliasJsonToFields(args, known);
+    expect(args).toEqual(["--fields", "a", "--", "--json"]);
   });
 });

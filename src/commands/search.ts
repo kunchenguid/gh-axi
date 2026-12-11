@@ -1,7 +1,12 @@
 import type { RepoContext } from "../context.js";
 import { ghJson } from "../gh.js";
 import { AxiError } from "../errors.js";
-import { getFlag, hasFlag, rejectUnknownFlags } from "../args.js";
+import {
+  getFlag,
+  hasFlag,
+  rejectUnknownFlags,
+  aliasJsonToFields,
+} from "../args.js";
 import {
   field,
   boolYesNo,
@@ -661,6 +666,7 @@ export async function searchCommand(
   const sub = args[0];
 
   if (sub === "--help" || sub === undefined) return SEARCH_HELP;
+  aliasJsonToFields(args, SEARCH_FLAGS[sub]);
 
   switch (sub) {
     case "issues":
