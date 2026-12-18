@@ -1,4 +1,4 @@
-import { vi, describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../src/gh.js", () => ({
   ghJson: vi.fn(),
@@ -291,34 +291,56 @@ describe("apiCommand", () => {
     expect(result).toBe("autorelease: pending\nbug\ndocumentation");
   });
 
-  it("marks truncation when a bare --jq selection exceeds the raw output limit", async () => {
-    // Position-sensitive fixture: head and tail are distinct, so keeping the
-    // LAST 4000 characters instead of the first would fail these assertions.
-    const head = "HEAD-".repeat(20);
-    const tail = "-TAIL".repeat(20);
-    mockedGhExec.mockResolvedValue(head + "x".repeat(4500) + tail + "\n");
+  describe.each([
+    ["--jq", ".big"],
+    ["--template", "{{.big}}"],
+  ])("bare %s output", (flag, expression) => {
+    const endpoint = "/repos/octo/repo";
+    let stderr: ReturnType<typeof vi.spyOn>;
 
-    const result = await apiCommand(["/repos/octo/repo", "--jq", ".big"]);
+    beforeEach(() => {
+      stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    });
 
-    expect(result).toHaveLength(4000 + "... (truncated)".length);
-    expect(result.endsWith("... (truncated)")).toBe(true);
-    expect(result.startsWith(head)).toBe(true);
-    expect(result).not.toContain("TAIL");
-  });
+    afterEach(() => {
+      stderr.mockRestore();
+    });
 
-  it("does not truncate or mark a bare --jq selection when --full is given", async () => {
-    const big = "y".repeat(4500);
-    mockedGhExec.mockResolvedValue(big + "\n");
+    it("marks truncation in the output and warns on stderr", async () => {
+      const body = "HEAD-" + "x".repeat(4490) + "-TAIL";
+      mockedGhExec.mockResolvedValue(body + "\n");
 
-    const result = await apiCommand([
-      "/repos/octo/repo",
-      "--jq",
-      ".big",
-      "--full",
-    ]);
+      const result = await apiCommand([endpoint, flag, expression]);
 
-    expect(result).toBe(big);
-    expect(result).not.toContain("(truncated)");
+      expect(result).toBe(body.slice(0, 4000) + "... (truncated)");
+      expect(stderr).toHaveBeenCalledTimes(1);
+      expect(stderr.mock.calls[0][0]).toMatch(
+        /truncated.*4000.*4500.*UTF-16 code units.*--full/i,
+      );
+    });
+
+    it.each([3999, 4000])(
+      "prints %i UTF-16 code units without a warning",
+      async (length) => {
+        const body = "x".repeat(length);
+        mockedGhExec.mockResolvedValue(body + "\n");
+
+        const result = await apiCommand([endpoint, flag, expression]);
+
+        expect(result).toBe(body);
+        expect(stderr).not.toHaveBeenCalled();
+      },
+    );
+
+    it("preserves long output with --full without a warning", async () => {
+      const body = "y".repeat(4500);
+      mockedGhExec.mockResolvedValue(body + "\n");
+
+      const result = await apiCommand([endpoint, flag, expression, "--full"]);
+
+      expect(result).toBe(body);
+      expect(stderr).not.toHaveBeenCalled();
+    });
   });
 
   it("keeps the envelope for non-JSON output when the caller did not shape it", async () => {
