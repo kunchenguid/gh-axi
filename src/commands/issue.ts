@@ -342,9 +342,11 @@ async function listIssues(args: string[], ctx?: RepoContext): Promise<string> {
     );
   }
   const fieldsArg = takeFlag(args, "--fields");
+  const baseJsonFields = "number,title,state,author,createdAt";
   const { extraDefs, extraJsonKeys } = parseFields(
     fieldsArg,
     ISSUE_LIST_EXTRA_FIELDS,
+    baseJsonFields.split(","),
   );
   const state = getFlag(args, "--state");
   const labels = getAllFlags(args, "--label");
@@ -355,7 +357,6 @@ async function listIssues(args: string[], ctx?: RepoContext): Promise<string> {
   const limitRaw = getFlag(args, "--limit");
   const limit = limitRaw ? parseInt(limitRaw, 10) : 30;
 
-  const baseJsonFields = "number,title,state,author,createdAt";
   const jsonFields =
     extraJsonKeys.length > 0
       ? baseJsonFields + "," + extraJsonKeys.join(",")

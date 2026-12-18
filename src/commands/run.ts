@@ -434,6 +434,7 @@ async function listRuns(args: string[], ctx?: RepoContext): Promise<string> {
   const { extraDefs, extraJsonKeys } = parseFields(
     fieldsArg,
     RUN_LIST_EXTRA_FIELDS,
+    RUN_LIST_BASE_JSON.split(","),
   );
   const limit = getFlag(args, "--limit") ?? "10";
   const jsonFields =

@@ -290,11 +290,13 @@ const listSchema: FieldDef[] = [
 const LIST_JSON_FIELDS = "number,title,state,author,isDraft,reviewDecision";
 
 const PR_LIST_EXTRA_FIELDS: Record<string, ExtraFieldSpec> = {
+  baseRefName: { jsonKey: "baseRefName", def: field("baseRefName", "base") },
   body: { jsonKey: "body", def: field("body") },
   createdAt: {
     jsonKey: "createdAt",
     def: relativeTime("createdAt", "created"),
   },
+  headRefName: { jsonKey: "headRefName", def: field("headRefName", "head") },
   labels: { jsonKey: "labels", def: joinArray("labels", "name", "labels") },
   milestone: {
     jsonKey: "milestone",
@@ -529,6 +531,7 @@ async function prList(args: string[], ctx?: RepoContext): Promise<string> {
   const { extraDefs, extraJsonKeys } = parseFields(
     fieldsArg,
     PR_LIST_EXTRA_FIELDS,
+    LIST_JSON_FIELDS.split(","),
   );
   const state = takeFlag(args, "--state") ?? "open";
   const labels = takeAllFlags(args, "--label");
