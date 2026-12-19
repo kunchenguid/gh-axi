@@ -387,6 +387,47 @@ describe("withBodyArgs", () => {
     expect(existsSync(capturedFile)).toBe(false);
   });
 
+  // Issue #269: on Windows, Node quotes each argument before spawning gh, so a
+  // body under the threshold can still overflow the 32,767-character command
+  // line. The decision uses the quoted length.
+  describe("measures the body as Windows quotes it", () => {
+    const route = (body: string) => withBodyArgs(body, async (args) => args[0]);
+
+    it("writes 29,999 characters holding 3,000 double quotes to a file (33,001 quoted)", async () => {
+      const body = 'a "b" '.repeat(1500) + "x".repeat(29999 - 9000);
+      expect(body.length).toBe(29999);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("writes 29,999 characters holding 1,400 backslash-quote pairs to a file (32,801 quoted)", async () => {
+      const body = '\\"x'.repeat(1400) + " " + "x".repeat(29999 - 4201);
+      expect(body.length).toBe(29999);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("writes 28,000 characters to a file when 1,999 backslashes before one quote bring it to 30,002 quoted", async () => {
+      const body = "a b" + "\\".repeat(1999) + '"' + "x".repeat(28000 - 2003);
+      expect(body.length).toBe(28000);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("writes 29,000 characters ending in 1,000 backslashes after a space to a file (30,002 quoted)", async () => {
+      const body = "a b" + "x".repeat(29000 - 1003) + "\\".repeat(1000);
+      expect(body.length).toBe(29000);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("keeps 29,999 characters ending in 1,000 backslashes inline when nothing needs quoting", async () => {
+      const body = "x".repeat(29999 - 1000) + "\\".repeat(1000);
+      expect(await route(body)).toBe("--body");
+    });
+
+    it("keeps 29,998 characters with a space inline (30,000 quoted)", async () => {
+      const body = "a b" + "x".repeat(29998 - 3);
+      expect(await route(body)).toBe("--body");
+    });
+  });
+
   it("cleans up temp file even if callback throws", async () => {
     const largeBody = "x".repeat(LARGE_BODY_THRESHOLD + 1);
     let capturedFile = "";
