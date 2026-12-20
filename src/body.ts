@@ -308,12 +308,39 @@ export function truncateBody(
 export const LARGE_BODY_THRESHOLD = 30_000;
 
 /**
+ * Length of `arg` after Node (libuv `quote_cmd_arg`) quotes it for a Windows
+ * command line. The 32,767-character limit applies to the quoted form, so a
+ * body full of `"` or `\` can overflow it while its raw length looks safe.
+ * An argument with no space, tab or quote is passed unquoted. Otherwise it
+ * gains two outer quotes, a backslash before each `"`, and a doubled
+ * backslash for each one that precedes a `"` or the closing quote. The same
+ * count is used on every platform so the choice of inline or file does not
+ * depend on where the tests run.
+ */
+function windowsQuotedLength(arg: string): number {
+  if (arg === "") return 2;
+  if (!/[ \t"]/.test(arg)) return arg.length;
+  let extra = 2;
+  let pendingBackslashes = 0;
+  for (const ch of arg) {
+    if (ch === "\\") {
+      pendingBackslashes++;
+    } else {
+      if (ch === '"') extra += pendingBackslashes + 1;
+      pendingBackslashes = 0;
+    }
+  }
+  return arg.length + extra + pendingBackslashes;
+}
+
+/**
  * Execute a callback with arguments for forwarding a body to gh.
  *
- * Bodies at or below `LARGE_BODY_THRESHOLD` characters stay on the command
- * line as `["--body", body]`. Larger bodies are written to a temporary UTF-8
- * file and forwarded as `["--body-file", path]` so that command-line length
- * limits (32 KB on Windows, 128 KB on Linux) do not reject the spawned process.
+ * Bodies whose Windows-quoted length is at or below `LARGE_BODY_THRESHOLD`
+ * characters stay on the command line as `["--body", body]`. Larger bodies are
+ * written to a temporary UTF-8 file and forwarded as `["--body-file", path]`
+ * so that command-line length limits (32 KB on Windows, 128 KB on Linux) do
+ * not reject the spawned process.
  * The temporary directory is removed when the callback settles. Commands whose
  * gh flags differ (for example `--notes`/`--notes-file`) pass their own names.
  */
@@ -325,7 +352,7 @@ export async function withBodyArgs<T>(
   if (body === undefined) {
     return fn([]);
   }
-  if (body.length > LARGE_BODY_THRESHOLD) {
+  if (windowsQuotedLength(body) > LARGE_BODY_THRESHOLD) {
     const dir = mkdtempSync(join(tmpdir(), "gh-axi-body-"));
     const file = join(dir, "body.md");
     try {
