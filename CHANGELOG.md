@@ -18,6 +18,13 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.55](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.54...gh-axi-v0.1.55) (2026-12-20)
+
+
+### Bug Fixes
+
+* **body:** measure bodies as Windows quotes them before inlining ([#287](https://github.com/kunchenguid/gh-axi/issues/287)) ([a3bd2d6](https://github.com/kunchenguid/gh-axi/commit/a3bd2d6799de2f6d49b68394f33b1cbf5bf259f6)), closes [#269](https://github.com/kunchenguid/gh-axi/issues/269)
+
 ## [0.1.54](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.53...gh-axi-v0.1.54) (2026-12-11)
 
 
