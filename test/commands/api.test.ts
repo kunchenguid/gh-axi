@@ -50,6 +50,44 @@ describe("apiCommand", () => {
     );
   });
 
+  // GitHub answers GET /graphql with the schema introspection, not the query.
+  it.each(["graphql", "/graphql"])(
+    "defaults %s to POST so the query runs",
+    async (path) => {
+      mockedGhExec.mockResolvedValue('{"data":{"viewer":{"login":"octo"}}}');
+
+      const result = await apiCommand([
+        path,
+        "-f",
+        "query=query{viewer{login}}",
+      ]);
+
+      expect(mockedGhExec).toHaveBeenCalledWith(
+        [
+          "api",
+          path,
+          "--method",
+          "POST",
+          "--raw-field",
+          "query=query{viewer{login}}",
+        ],
+        undefined,
+      );
+      expect(result).toContain("login: octo");
+    },
+  );
+
+  it("keeps an explicit method on graphql", async () => {
+    mockedGhExec.mockResolvedValue("{}");
+
+    await apiCommand(["-X", "GET", "graphql"]);
+
+    expect(mockedGhExec).toHaveBeenCalledWith(
+      ["api", "graphql", "--method", "GET"],
+      undefined,
+    );
+  });
+
   it("uses explicit method when provided", async () => {
     mockedGhExec.mockResolvedValue("{}");
 

@@ -6,7 +6,7 @@ import { cleanBody } from "../body.js";
 import { readStdin, isStdinTTY } from "../stdin.js";
 
 export const API_HELP = `usage: gh-axi api [<method>] <path>
-description: Make an authenticated GitHub API request. Defaults to GET if no method specified.
+description: Make an authenticated GitHub API request. Defaults to GET if no method specified (POST for graphql).
 methods[6]:
   GET, POST, PUT, PATCH, DELETE, HEAD
 flags[10]:
@@ -19,7 +19,8 @@ examples:
   gh-axi api /repos/{owner}/{repo}/issues/1 --jq '[.labels[].name]'
   gh-axi api PUT /repos/{owner}/{repo}/branches/main/protection --input body.json
   cat body.json | gh-axi api PUT /repos/{owner}/{repo}/branches/main/protection --input -
-  gh-axi api POST /repos/{owner}/{repo}/issues/1/reactions --raw-field content=+1`;
+  gh-axi api POST /repos/{owner}/{repo}/issues/1/reactions --raw-field content=+1
+  gh-axi api graphql -F n=10 -f query='query($n:Int!){viewer{login} rateLimit{cost remaining}}'`;
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
 
@@ -251,9 +252,11 @@ export async function apiCommand(
   }
   if (methodGiven && positionals.length < 2) throw pathRequired;
 
-  const method =
-    methodFlag ?? (methodGiven ? positionals[0].toUpperCase() : "GET");
   const path = methodGiven ? positionals[1] : positionals[0];
+  // GitHub answers GET /graphql with the schema introspection, never the query.
+  const defaultMethod = /^\/?graphql$/.test(path) ? "POST" : "GET";
+  const method =
+    methodFlag ?? (methodGiven ? positionals[0].toUpperCase() : defaultMethod);
 
   const ghArgs = ["api", path, "--method", method];
 
