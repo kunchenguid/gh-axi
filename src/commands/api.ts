@@ -20,7 +20,7 @@ examples:
   gh-axi api PUT /repos/{owner}/{repo}/branches/main/protection --input body.json
   cat body.json | gh-axi api PUT /repos/{owner}/{repo}/branches/main/protection --input -
   gh-axi api POST /repos/{owner}/{repo}/issues/1/reactions --raw-field content=+1
-  gh-axi api graphql -F n=10 -f query='query($n:Int!){viewer{login} rateLimit{cost remaining}}'`;
+  gh-axi api graphql -F n=10 -f query='query($n:Int!){viewer{repositories(first:$n){nodes{name}}} rateLimit{cost remaining}}'`;
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
 
@@ -252,9 +252,12 @@ export async function apiCommand(
   }
   if (methodGiven && positionals.length < 2) throw pathRequired;
 
-  const path = methodGiven ? positionals[1] : positionals[0];
+  const givenPath = methodGiven ? positionals[1] : positionals[0];
+  const isGraphql = /^\/?graphql$/.test(givenPath);
+  // gh treats only the exact path `graphql` as GraphQL (endpoint, variables).
+  const path = isGraphql ? "graphql" : givenPath;
   // GitHub answers GET /graphql with the schema introspection, never the query.
-  const defaultMethod = /^\/?graphql$/.test(path) ? "POST" : "GET";
+  const defaultMethod = isGraphql ? "POST" : "GET";
   const method =
     methodFlag ?? (methodGiven ? positionals[0].toUpperCase() : defaultMethod);
 
@@ -303,12 +306,13 @@ export async function apiCommand(
   // they want, so noisy-field stripping would silently delete fields they asked
   // for by name (`url`, `node_id`, ...). The length clamp still applies, so a
   // selected field cannot blow the caller's context with an unbounded blob.
+  // A GraphQL selection set is the same kind of caller-chosen shape.
   const callerShapedOutput = jq !== undefined || template !== undefined;
 
   // --full is an explicit opt-in escape hatch: it keeps every field (like
   // caller-shaped output) and additionally lifts the string-length clamp, so
   // compact output stays the default everywhere --full is not given.
-  const stripNoisyKeys = !callerShapedOutput && !full;
+  const stripNoisyKeys = !callerShapedOutput && !isGraphql && !full;
   const truncateValues = !full;
 
   // Try to parse as JSON, strip noisy fields, encode to TOON; fall back to raw output
