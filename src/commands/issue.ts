@@ -39,7 +39,13 @@ import {
   pushAttachments,
   renderAttachOutput,
 } from "../attach.js";
-import { takeBody, truncateBody, withBodyArgs } from "../body.js";
+import {
+  takeBody,
+  truncateBody,
+  viewBody,
+  wantsBodyOnly,
+  withBodyArgs,
+} from "../body.js";
 import { fetchCreatedComment } from "../comment.js";
 import { parseFields, type ExtraFieldSpec } from "../fields.js";
 import { formatCountLine } from "../format.js";
@@ -106,7 +112,7 @@ subcommands[14]:
 flags{list}:
   --state <open|closed|all>, --label <name> (repeatable), --assignee <login>, --author <login>, --milestone <name>, --sort <created|updated|comments>, --limit <n> (default 30), --fields <a,b,c> or --json <a,b,c>
 flags{view}:
-  --comments, --full (show the complete issue body and comment bodies without truncation), --fields <a,b,c> or --json <a,b,c> (select gh JSON fields as TOON, with complete values; cannot combine with --comments or --full)
+  --body-only (verbatim Markdown for --body-file, no added newline; use alone), --comments, --full (show the complete issue body and comment bodies without truncation), --fields <a,b,c> or --json <a,b,c> (select gh JSON fields as TOON, with complete values; cannot combine with --comments or --full)
 fields{view}:
   ${[...ISSUE_VIEW_FIELDS].join(", ")}
 flags{create}:
@@ -126,6 +132,7 @@ subissue:
 examples:
   gh-axi issue list --state closed --label bug
   gh-axi issue view 42 --comments
+  gh-axi issue view 42 --body-only
   gh-axi issue view 42 --fields blockedBy,blocking
   gh-axi issue create --title "Fix login" --body "Steps to reproduce..."
   gh-axi issue create --title "UI bug" --attach './repro.png#Login error'
@@ -164,7 +171,7 @@ export const ISSUE_FLAGS: Record<string, readonly string[]> = {
     "--limit",
     "--search",
   ],
-  view: ["--comments", "--full", "--fields"],
+  view: ["--body-only", "--comments", "--full", "--fields"],
   create: [
     "--title",
     "--body",
@@ -414,10 +421,13 @@ async function listIssues(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 async function viewIssue(args: string[], ctx?: RepoContext): Promise<string> {
+  const bodyOnly = wantsBodyOnly(args);
   const fieldsArg = takeSingleRequiredFlag(args, "--fields");
   const num = requireNumber(getPositional(args, 1), "issue");
   const withComments = hasFlag(args, "--comments");
   const full = hasFlag(args, "--full");
+
+  if (bodyOnly) return viewBody("issue", num, ctx);
 
   if (fieldsArg !== undefined) {
     if (withComments || full) {

@@ -12,7 +12,13 @@ import {
   AxiError,
   MutationFollowupError,
 } from "../errors.js";
-import { takeBody, truncateBody, withBodyArgs } from "../body.js";
+import {
+  takeBody,
+  truncateBody,
+  viewBody,
+  wantsBodyOnly,
+  withBodyArgs,
+} from "../body.js";
 import { fetchCreatedComment } from "../comment.js";
 import {
   ATTACH_BODY_OPTIONS,
@@ -413,7 +419,14 @@ export const PR_FLAGS: Record<string, readonly string[]> = {
     "--limit",
     "--search",
   ],
-  view: ["--comments", "--reviews", "--checks", "--full", "--fields"],
+  view: [
+    "--body-only",
+    "--comments",
+    "--reviews",
+    "--checks",
+    "--full",
+    "--fields",
+  ],
   create: [
     "--title",
     "--body",
@@ -480,7 +493,7 @@ subcommands[15]:
 flags{list}:
   --state <open|closed|all>, --label (repeatable), --assignee, --author, --base, --head, --draft, --limit <n> (default 30), --fields <a,b,c> or --json <a,b,c>
 flags{view}:
-  --comments, --reviews (show review submissions and inline review comments), --checks (show the detailed check rollup), --full (show complete body without truncation), --fields <a,b,c> or --json <a,b,c> (select gh JSON fields as TOON, with complete values; cannot combine with --comments, --reviews, --checks or --full)
+  --body-only (verbatim Markdown for --body-file, no added newline; use alone), --comments, --reviews (show review submissions and inline review comments), --checks (show the detailed check rollup), --full (show complete body without truncation), --fields <a,b,c> or --json <a,b,c> (select gh JSON fields as TOON, with complete values; cannot combine with --comments, --reviews, --checks or --full)
 fields{view}:
   ${[...PR_VIEW_FIELDS].join(", ")}
 flags{create}:
@@ -506,6 +519,7 @@ flags{ready}:
 examples:
   gh-axi pr list --state open --label bug
   gh-axi pr view 42 --comments
+  gh-axi pr view 42 --body-only
   gh-axi pr view 42 --reviews
   gh-axi pr view 42 --fields number,title,headRefOid,reviews
   gh-axi pr checks 42 --watch --fail-fast
@@ -597,12 +611,15 @@ async function prList(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 async function prView(args: string[], ctx?: RepoContext): Promise<string> {
+  const bodyOnly = wantsBodyOnly(args);
   const fieldsArg = takeSingleRequiredFlag(args, "--fields");
   const includeComments = takeBoolFlag(args, "--comments");
   const includeReviews = takeBoolFlag(args, "--reviews");
   const includeChecks = takeBoolFlag(args, "--checks");
   const full = takeBoolFlag(args, "--full");
   const num = takeNumber(args, "PR");
+
+  if (bodyOnly) return viewBody("pr", num, ctx);
 
   if (fieldsArg !== undefined) {
     if (includeComments || includeReviews || includeChecks || full) {
