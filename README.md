@@ -89,6 +89,7 @@ gh-axi                          # dashboard - live state, no args needed
 gh-axi issue list               # list issues in current repo
 gh-axi issue subissue list 16   # list sub-issues for issue #16
 gh-axi pr view 42               # view pull request #42
+gh-axi pr view https://github.com/cli/cli/pull/1 --comments
 gh-axi pr view 42 --fields number,title,headRefOid,reviews  # select fields as TOON
 gh-axi issue view 42 --fields blockedBy,blocking  # issue dependencies as TOON
 gh-axi discussion view 66 --comments  # read a discussion with replies nested under each comment
@@ -132,6 +133,10 @@ For multi-line issue, PR, review, or comment text, write Markdown to a UTF-8 fil
 For releases, `--body` and `--body-file` are aliases for release notes, alongside `--notes` and `--notes-file`.
 Any of these file flags also accepts `-` to read the Markdown from piped stdin (`cat body.md | gh-axi pr comment 42 --body-file -`); an interactive terminal or empty pipe is rejected instead of waited on.
 For multi-line variable values, pipe stdin to `gh-axi variable set <name>`; `--body`/`-b` is for inline values only.
+
+Every `gh-axi pr` command that accepts a PR number also accepts `https://github.com/OWNER/REPO/pull/NUMBER`, including its `/files`, `/commits` and `/checks` tab links.
+The URL selects the repository even outside a checkout or when `GH_REPO` points elsewhere.
+An explicit `-R` or `--repo` must match. For GitHub Enterprise URLs, set `--hostname` or `GH_HOST` to the URL's host.
 
 `gh-axi pr view <number> --fields <a,b,c>` selects exactly the named `gh pr view --json` fields and renders them under `pull_request` as TOON, preserving field names, nested metadata and complete values. `gh-axi pr --help` lists the available fields. Missing, blank or unknown fields and repeated `--fields` flags are rejected locally. This opt-in mode cannot combine with `--comments`, `--reviews`, `--checks` or `--full`. Without `--fields`, the default view and those modes are unchanged.
 

@@ -3,7 +3,7 @@ import { runAxiCli } from "axi-sdk-js";
 import { resolveRepo, type RepoContext } from "./context.js";
 import { homeCommand } from "./commands/home.js";
 import { issueCommand, ISSUE_HELP } from "./commands/issue.js";
-import { prCommand, PR_HELP } from "./commands/pr.js";
+import { prCommand, PR_FLAGS, PR_HELP } from "./commands/pr.js";
 import { runCommand, RUN_HELP } from "./commands/run.js";
 import { workflowCommand, WORKFLOW_HELP } from "./commands/workflow.js";
 import { releaseCommand, RELEASE_HELP } from "./commands/release.js";
@@ -234,6 +234,86 @@ function resolveHostContext(
   return { value: resolveHost(hostFlag), source: "flag" };
 }
 
+/** Turn a positional PR URL into the same target as <number> -R <owner/repo>. */
+function normalizePrUrl(
+  args: string[],
+  repoFlag?: string,
+  hostFlag?: string,
+): string | undefined {
+  const sub = args[0];
+  const isUrl = (arg: string) => /^https?:\/\//i.test(arg);
+  if (
+    !args.some(isUrl) ||
+    sub === "list" ||
+    sub === "create" ||
+    !Object.hasOwn(PR_FLAGS, sub)
+  ) {
+    return repoFlag;
+  }
+
+  // Only a separate value consumes the next token. In particular, --comment
+  // takes text on close/reopen but is a switch on review.
+  const valueFlags: Record<string, readonly string[]> = {
+    view: ["--fields", "--json"],
+    edit: PR_FLAGS.edit,
+    close: PR_FLAGS.close,
+    reopen: PR_FLAGS.reopen,
+    comment: PR_FLAGS.comment,
+    merge: [
+      "--method",
+      "--body",
+      "--body-file",
+      "--subject",
+      "--match-head-commit",
+    ],
+    review: ["--body", "--body-file", "--match-head-commit"],
+    checks: ["--interval"],
+  };
+  const positions: number[] = [];
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === "--") {
+      while (++i < args.length) positions.push(i);
+      break;
+    }
+    if (valueFlags[sub]?.includes(args[i])) i++;
+    else if (!args[i].startsWith("-")) positions.push(i);
+  }
+  const index = positions.find((i) => isUrl(args[i]));
+  if (index === undefined) return repoFlag;
+  if (positions.length !== 1) {
+    throw new AxiError("Pass one PR number or URL", "VALIDATION_ERROR");
+  }
+
+  const match = args[index].match(
+    /^https:\/\/([\w.:-]+)\/(\w[\w-]*\/(?!\.{1,2}\/)[\w.-]+)\/pull\/([1-9]\d*)(?:\/(?:files|commits|checks)(?:\/[^?#\s]*)?)?\/?(?:[?#]\S*)?$/i,
+  );
+  if (!match || !Number.isSafeInteger(Number(match[3]))) {
+    throw new AxiError(
+      "Expected a PR URL like https://github.com/OWNER/REPO/pull/42",
+      "VALIDATION_ERROR",
+    );
+  }
+  const [, host, repo, number] = match;
+  const configured = resolveHost(hostFlag);
+  if (host.toLowerCase() !== configured.toLowerCase()) {
+    throw new AxiError(
+      `PR URL host ${host} conflicts with configured host ${configured}`,
+      "VALIDATION_ERROR",
+    );
+  }
+  if (repoFlag !== undefined && repo.toLowerCase() !== repoFlag.toLowerCase()) {
+    throw new AxiError(
+      `PR URL repository ${repo} conflicts with --repo ${repoFlag}`,
+      "VALIDATION_ERROR",
+    );
+  }
+
+  // Some handlers take the first number before consuming numeric option values.
+  args.splice(index, 1);
+  args.splice(1, 0, number);
+  return repo;
+}
+
 /**
  * Preserve a supplied merge-head condition or reject it if context stripping
  * consumes it as a repository/hostname value; handler-only validation is too late.
@@ -334,6 +414,10 @@ function parseRepoContextArgs(
         "VALIDATION_ERROR",
       );
     }
+  }
+
+  if (command === "pr") {
+    repoFlag = normalizePrUrl(stripped, repoFlag, hostFlag);
   }
 
   return { repoFlag, hostFlag, strippedArgs: stripped };
