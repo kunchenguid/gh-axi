@@ -253,12 +253,8 @@ function normalizePrUrl(
       while (++i < args.length) positions.push(i);
       break;
     }
-    if (valueFlags[sub]?.includes(args[i])) {
-      if (args[i + 1]?.startsWith("--")) {
-        throw new AxiError(`${args[i]} requires a value`, "VALIDATION_ERROR");
-      }
-      i++;
-    } else if (!args[i].startsWith("-")) positions.push(i);
+    if (valueFlags[sub]?.includes(args[i])) i++;
+    else if (!args[i].startsWith("-")) positions.push(i);
   }
   const index = positions.find((i) => isUrl(args[i]));
   if (index === undefined) return repoFlag;
@@ -267,7 +263,7 @@ function normalizePrUrl(
   }
 
   const match = args[index].match(
-    /^https:\/\/([\w.:-]+)\/(\w[\w-]*\/(?!\.{1,2}\/)[\w.-]+)\/pull\/([1-9]\d*)\/?(?:[?#]\S*)?$/i,
+    /^https:\/\/([\w.:-]+)\/(\w[\w-]*\/(?!\.{1,2}\/)[\w.-]+)\/pull\/([1-9]\d*)(?:\/(?:files|commits|checks)(?:\/[^?#\s]*)?)?\/?(?:[?#]\S*)?$/i,
   );
   if (!match || !Number.isSafeInteger(Number(match[3]))) {
     throw new AxiError(

@@ -132,7 +132,7 @@ For releases, `--body` and `--body-file` are aliases for release notes, alongsid
 Any of these file flags also accepts `-` to read the Markdown from piped stdin (`cat body.md | gh-axi pr comment 42 --body-file -`); an interactive terminal or empty pipe is rejected instead of waited on.
 For multi-line variable values, pipe stdin to `gh-axi variable set <name>`; `--body`/`-b` is for inline values only.
 
-Every `gh-axi pr` command that accepts a PR number also accepts `https://github.com/OWNER/REPO/pull/NUMBER`.
+Every `gh-axi pr` command that accepts a PR number also accepts `https://github.com/OWNER/REPO/pull/NUMBER`, including its `/files`, `/commits` and `/checks` tab links.
 The URL selects the repository even outside a checkout or when `GH_REPO` points elsewhere.
 An explicit `-R` or `--repo` must match. For GitHub Enterprise URLs, set `--hostname` or `GH_HOST` to the URL's host.
 

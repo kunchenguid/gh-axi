@@ -104,6 +104,11 @@ describe("CLI entrypoint", () => {
       ["--json", "number", url],
       ["-R", "CLI/cli", url],
       [url + "#discussion_r1"],
+      [url + "/files"],
+      [url + "/files?diff=split#diff-abc"],
+      [url + "/commits/"],
+      [url + "/commits/0123abc"],
+      [url + "/checks?check_run_id=5"],
     ])("routes pr view %s %s to the URL repo", async (...args) => {
       expect(await runPr("view", ...args)).toContain("number: 42");
       expect(mockedExecFile.mock.calls[0]?.[1]).toEqual([
@@ -147,6 +152,20 @@ describe("CLI entrypoint", () => {
       },
     );
 
+    it.each([
+      ["comment", "--body", "---\nSummary"],
+      ["close", "--comment", "--wontfix"],
+    ])(
+      "treats a dash-leading %s value the same for URL and number",
+      async (sub, ...flags) => {
+        const byNumber = await runPr(sub, "42", ...flags, "-R", "cli/cli");
+        const numberCalls = mockedExecFile.mock.calls.map((c) => c[1]);
+        mockedExecFile.mockClear();
+        expect(await runPr(sub, url, ...flags)).toBe(byNumber);
+        expect(mockedExecFile.mock.calls.map((c) => c[1])).toEqual(numberCalls);
+      },
+    );
+
     it("leaves a URL in a close comment alone", async () => {
       const args = ["close", "17", "--comment", url];
       await runPr(...args);
@@ -167,6 +186,9 @@ describe("CLI entrypoint", () => {
       [url.replace("/pull/", "/issues/")],
       [url.replace("/cli/pull/", "/../pull/")],
       [url + "0000000000000000000"],
+      [url + "xyz"],
+      [url + "/filesx"],
+      [url + "/conversation"],
     ])("rejects conflicting or invalid targets %s %s", async (...targets) => {
       expect(await runPr("ready", ...targets)).toContain("VALIDATION_ERROR");
       expect(mockedExecFile).not.toHaveBeenCalled();
