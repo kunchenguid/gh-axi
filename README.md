@@ -126,6 +126,8 @@ The no-argument dashboard reports `0 open` only after a successful empty read.
 A failed read shows `issues: unknown (fetch failed)` or `prs: unknown (fetch failed)` and preserves the other section's successfully fetched results.
 These read failures leave the dashboard's exit status at 0 so session hooks can still use it.
 
+`gh-axi pr view <number> --body-only` and `gh-axi issue view <number> --body-only` write just the Markdown body without adding a newline. An empty or null body produces zero bytes. Use this mode on its own and check that the command succeeded before editing the file and passing it to `edit --body-file`. For example, `gh-axi pr view 42 --body-only > body.md` saves the description to disk.
+
 For multi-line issue, PR, review, or comment text, write Markdown to a UTF-8 file and pass `--body-file <path>` on the relevant command.
 For releases, `--body` and `--body-file` are aliases for release notes, alongside `--notes` and `--notes-file`.
 Any of these file flags also accepts `-` to read the Markdown from piped stdin (`cat body.md | gh-axi pr comment 42 --body-file -`); an interactive terminal or empty pipe is rejected instead of waited on.

@@ -22,6 +22,7 @@ import { resolveHost, type HostContext } from "./host.js";
 import { VERSION } from "./version.js";
 import { withSuggestionHost } from "./suggestions.js";
 import { takeSingleRequiredFlag } from "./args.js";
+import { wantsBodyOnly } from "./body.js";
 import {
   AxiError,
   exitCodeForError,
@@ -137,18 +138,39 @@ function formatCliError(error: unknown) {
 }
 
 export async function main(options: MainOptions = {}): Promise<void> {
+  // The SDK appends one LF to every successful result. Drop only that
+  // terminator on body-only views, preserving any newlines in the body.
+  let bodyOnly = false;
+  const stdout = (options.argv ?? process.argv.slice(2)).includes("--body-only")
+    ? {
+        write: (text: string) =>
+          (options.stdout ?? process.stdout).write(
+            bodyOnly && text.endsWith("\n") ? text.slice(0, -1) : text,
+          ),
+      }
+    : options.stdout;
   await runAxiCli<CliContext | undefined>({
     ...(options.argv ? { argv: options.argv } : {}),
     description: DESCRIPTION,
     version: VERSION,
     topLevelHelp: TOP_HELP,
-    ...(options.stdout ? { stdout: options.stdout } : {}),
+    ...(stdout ? { stdout } : {}),
     home: withRepoContext(undefined, homeCommand),
     commands: COMMANDS,
     getCommandHelp: (command) => COMMAND_HELP[command],
-    formatError: formatCliError,
+    formatError(error) {
+      bodyOnly = false;
+      return formatCliError(error);
+    },
     resolveContext: ({ command, args }) => {
-      const { repoFlag, hostFlag } = parseRepoContextArgs(command, args);
+      const { repoFlag, hostFlag, strippedArgs } = parseRepoContextArgs(
+        command,
+        args,
+      );
+      bodyOnly =
+        (command === "pr" || command === "issue") &&
+        strippedArgs[0] === "view" &&
+        wantsBodyOnly(strippedArgs);
       // Explicit --hostname wins over the GH_HOST env var. Setting GH_HOST here
       // means the child `gh` process (which inherits process.env) targets the
       // configured host, and resolveHost() reflects it for URL parsing/building.

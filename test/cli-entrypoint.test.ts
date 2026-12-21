@@ -92,6 +92,90 @@ describe("CLI entrypoint", () => {
     },
   );
 
+  describe.each(["pr", "issue"])("%s view --body-only", (command) => {
+    it.each([
+      '  # "Résumé"\r\n\r\n![plot](https://example.org/a.png) ' +
+        "x".repeat(700),
+      "one newline\n",
+      "trailing spaces  \r\n\n",
+      "",
+      null,
+    ])("round-trips the body through --body-file (case %#)", async (body) => {
+      mockedExecFile.mockImplementation((_cmd, args, _opts, callback) => {
+        const output = args[1] === "view" ? JSON.stringify({ body }) : "";
+        (callback as ExecFileCallback)(null, output, "");
+        return {} as ReturnType<typeof execFile>;
+      });
+      const output = createStdout();
+      await main({
+        argv: [command, "view", "42", "--body-only", "-R", "octo/repo"],
+        stdout: output.stdout,
+      });
+      expect(output.read()).toBe(body ?? "");
+      expect(mockedExecFile).toHaveBeenCalledTimes(1);
+      expect(mockedExecFile.mock.calls[0][1]).toEqual([
+        command,
+        "view",
+        "42",
+        "--json",
+        "body",
+        "--repo",
+        "octo/repo",
+      ]);
+      await withBodyFile(output.read(), async (file) => {
+        await main({
+          argv: [command, "edit", "42", "--body-file", file, "-R", "octo/repo"],
+          stdout: createStdout().stdout,
+        });
+        expect(mockedExecFile.mock.calls[1][1]).toEqual([
+          command,
+          "edit",
+          "42",
+          "--body",
+          body ?? "",
+          "--repo",
+          "octo/repo",
+        ]);
+      });
+    });
+
+    it("reports a missing body instead of emitting a successful empty file", async () => {
+      mockedExecFile.mockImplementation((_cmd, _args, _opts, callback) => {
+        (callback as ExecFileCallback)(null, "{}", "");
+        return {} as ReturnType<typeof execFile>;
+      });
+      const output = createStdout();
+      await main({
+        argv: [command, "-R", "octo/repo", "view", "42", "--body-only"],
+        stdout: output.stdout,
+      });
+      expect(process.exitCode).toBe(1);
+      expect(output.read()).toMatch(/code: UNKNOWN\n$/);
+    });
+
+    it("rejects conflicting flags before calling gh", async () => {
+      for (const flag of [
+        "--fields=body",
+        "--json=body",
+        "--body-only",
+        "--comments=true",
+        "--full",
+        "--comments",
+        ...(command === "pr" ? ["--reviews", "--checks"] : []),
+      ]) {
+        const output = createStdout();
+        await main({
+          argv: [command, "view", "42", "--body-only", flag, "-R", "octo/repo"],
+          stdout: output.stdout,
+        });
+        expect(process.exitCode).toBe(2);
+        expect(output.read()).toContain("--body-only cannot combine");
+        expect(output.read()).toMatch(/\n$/);
+      }
+      expect(mockedExecFile).not.toHaveBeenCalled();
+    });
+  });
+
   it("posts pr comment --body-file contents through the real runtime", async () => {
     const body = "review\n```ts\nconst ok = true;\n```\nIt's ready.";
 

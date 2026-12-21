@@ -1,7 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { takeBoolFlag } from "./args.js";
+import type { RepoContext } from "./context.js";
 import { AxiError } from "./errors.js";
+import { ghJson } from "./gh.js";
 import { isStdinTTY, readStdinSync } from "./stdin.js";
 
 /**
@@ -231,6 +234,39 @@ export function takeBody(
   }
 
   return resolvedValue;
+}
+
+/** Check the same view option at the command and SDK output boundaries. */
+export function wantsBodyOnly(args: string[]): boolean {
+  const end = args.indexOf("--");
+  const options = args.slice(0, end === -1 ? undefined : end);
+  if (!takeBoolFlag(options, "--body-only")) return false;
+  // Repo and host flags have already been stripped. Other view options
+  // change the output shape and cannot apply to verbatim Markdown.
+  const other = options.find((arg) => arg.startsWith("--"));
+  if (other) {
+    throw new AxiError(
+      `--body-only cannot combine with ${other.split("=", 1)[0]}`,
+      "VALIDATION_ERROR",
+    );
+  }
+  return true;
+}
+
+export async function viewBody(
+  command: "pr" | "issue",
+  number: number,
+  ctx?: RepoContext,
+): Promise<string> {
+  const result = await ghJson<{ body: unknown }>(
+    [command, "view", String(number), "--json", "body"],
+    ctx,
+  );
+  if (result?.body === null) return "";
+  if (typeof result?.body !== "string") {
+    throw new AxiError("Expected a body from gh", "UNKNOWN");
+  }
+  return result.body;
 }
 
 /** Clean up a body string to reduce token cost before truncation. */
