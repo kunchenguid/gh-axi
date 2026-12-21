@@ -68,6 +68,117 @@ describe("CLI entrypoint", () => {
     else process.env["GH_BIN"] = previousBin;
   });
 
+  describe("PR URL targets", () => {
+    const url = "https://github.com/cli/cli/pull/42";
+    const other = "https://github.com/other/repo/pull/9";
+    const repo = ["--repo", "cli/cli"];
+
+    beforeEach(() => {
+      vi.stubEnv("GH_HOST", undefined);
+      vi.stubEnv("GH_REPO", "default/project");
+      mockedExecFile.mockImplementation((_cmd, _args, _opts, callback) => {
+        (callback as ExecFileCallback)(
+          null,
+          '{"number":42,"state":"OPEN","comments":[]}',
+          "",
+        );
+        return {} as ReturnType<typeof execFile>;
+      });
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    async function runPr(...args: string[]) {
+      const output = createStdout();
+      await main({ argv: ["pr", ...args], stdout: output.stdout });
+      return output.read();
+    }
+
+    it.each([
+      ["--comments", url],
+      [url, "--comments"],
+      ["--fields=number", url],
+      [url, "--fields=number"],
+      ["--json", "number", url],
+      ["-R", "CLI/cli", url],
+      [url + "#discussion_r1"],
+    ])("routes pr view %s %s to the URL repo", async (...args) => {
+      expect(await runPr("view", ...args)).toContain("number: 42");
+      expect(mockedExecFile.mock.calls[0]?.[1]).toEqual([
+        "pr",
+        "view",
+        "42",
+        "--json",
+        expect.any(String),
+        ...repo,
+      ]);
+    });
+
+    it("respects an explicit hostname over GH_HOST", async () => {
+      vi.stubEnv("GH_HOST", "another.example.org");
+      const enterprise = url.replace("github.com", "git.example.org");
+      await runPr("diff", "--patch", enterprise, "--hostname=git.example.org");
+      expect(process.env.GH_HOST).toBe("git.example.org");
+      expect(mockedExecFile.mock.calls[0]?.[1]).toEqual([
+        "pr",
+        "diff",
+        "42",
+        ...repo,
+      ]);
+    });
+
+    it.each([
+      ["edit", "--title", "123", "--body", other],
+      ["review", "--comment", "--body", other],
+      ["comment", "--body", other],
+    ])(
+      "keeps flag values separate from the %s target",
+      async (sub, ...flags) => {
+        await runPr(sub, ...flags, url);
+        expect(mockedExecFile.mock.calls[0]?.[1]).toEqual([
+          "pr",
+          sub,
+          "42",
+          ...flags,
+          ...repo,
+        ]);
+      },
+    );
+
+    it("leaves a URL in a close comment alone", async () => {
+      const args = ["close", "17", "--comment", url];
+      await runPr(...args);
+      expect(mockedExecFile.mock.calls.at(-1)?.[1]).toEqual([
+        "pr",
+        ...args,
+        "--repo",
+        "default/project",
+      ]);
+    });
+
+    it.each([
+      [url, "-R", "other/repo"],
+      ["--repo=other/repo", url],
+      [url, "--hostname", "git.example.org"],
+      [url, "9"],
+      [url, other],
+      [url.replace("/pull/", "/issues/")],
+      [url.replace("/cli/pull/", "/../pull/")],
+      [url + "0000000000000000000"],
+    ])("rejects conflicting or invalid targets %s %s", async (...targets) => {
+      expect(await runPr("ready", ...targets)).toContain("VALIDATION_ERROR");
+      expect(mockedExecFile).not.toHaveBeenCalled();
+    });
+
+    it("rejects an unrelated GH_HOST before invoking gh", async () => {
+      vi.stubEnv("GH_HOST", "git.example.org");
+      expect(await runPr("view", url)).toContain("git.example.org");
+      expect(mockedExecFile).not.toHaveBeenCalled();
+    });
+  });
+
   it("prints top-level help through the real runtime", async () => {
     const output = createStdout();
 

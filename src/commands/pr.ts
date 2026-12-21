@@ -477,6 +477,8 @@ export const PR_FLAGS: Record<string, readonly string[]> = {
 export const PR_HELP = `usage: gh-axi pr <subcommand> [flags]
 subcommands[15]:
   list, view <number>, create, edit <number>, close <number>, merge <number>, review <number>, checks <number>, diff <number>, checkout <number>, ready <number>, reopen <number>, comment <number>, update-branch <number>, revert <number>
+targets:
+  Use a number or https://github.com/OWNER/REPO/pull/NUMBER. The URL must match the configured host and any explicit --repo.
 flags{list}:
   --state <open|closed|all>, --label (repeatable), --assignee, --author, --base, --head, --draft, --limit <n> (default 30), --fields <a,b,c> or --json <a,b,c>
 flags{view}:
