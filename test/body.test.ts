@@ -446,6 +446,14 @@ describe("withBodyArgs", () => {
 });
 
 describe("stripHtml", () => {
+  it("keeps generics and comparisons that are not HTML tags", () => {
+    expect(stripHtml("use `Promise<void>` or `Vec<String>`")).toBe(
+      "use `Promise<void>` or `Vec<String>`",
+    );
+    expect(stripHtml("if (a<b && c>d)")).toBe("if (a<b && c>d)");
+    expect(stripHtml("<details><summary>x</summary>y</details>")).toBe("xy");
+  });
+
   // Intent: issue #248 asks for review-bot comments without their HTML.
   it("drops tags and hidden comments, keeps text, decodes entities", () => {
     const input =
