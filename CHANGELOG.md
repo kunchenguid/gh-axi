@@ -18,6 +18,19 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.56](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.55...gh-axi-v0.1.56) (2026-12-24)
+
+
+### Features
+
+* **pr:** accept pull request URLs as positional targets ([#289](https://github.com/kunchenguid/gh-axi/issues/289)) ([a8cbcc2](https://github.com/kunchenguid/gh-axi/commit/a8cbcc2f9253cc62e990ef753bdcd7f4f12b3f37))
+* **view:** print issue and PR bodies verbatim with --body-only ([#290](https://github.com/kunchenguid/gh-axi/issues/290)) ([d695157](https://github.com/kunchenguid/gh-axi/commit/d695157f4742267f2a915d74a37d33f4b45adb53))
+
+
+### Bug Fixes
+
+* **repo:** keep list flag values out of the optional owner ([#293](https://github.com/kunchenguid/gh-axi/issues/293)) ([3ffb4c6](https://github.com/kunchenguid/gh-axi/commit/3ffb4c6001319d020185965930187e7abf28107f))
+
 ## [0.1.55](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.54...gh-axi-v0.1.55) (2026-12-20)
 
 
