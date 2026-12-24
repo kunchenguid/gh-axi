@@ -18,6 +18,7 @@ vi.mock("../src/stdin.js", () => ({
 import { isStdinTTY, readStdinSync } from "../src/stdin.js";
 import {
   cleanBody,
+  stripHtml,
   takeBody,
   truncateBody,
   withBodyArgs,
@@ -441,5 +442,20 @@ describe("withBodyArgs", () => {
     ).rejects.toThrow("callback failure");
 
     expect(existsSync(capturedFile)).toBe(false);
+  });
+});
+
+describe("stripHtml", () => {
+  // Intent: issue #248 asks for review-bot comments without their HTML.
+  it("drops tags and hidden comments, keeps text, decodes entities", () => {
+    const input =
+      "<details>\n<summary>A &amp; B</summary>\n\nUse <code>x &lt; y</code>.\n</details>\n<!-- fingerprint -->";
+    expect(stripHtml(input)).toBe("A & B\n\nUse x < y.");
+  });
+
+  it("leaves Markdown and non-tag angle brackets alone", () => {
+    expect(stripHtml("`a < b` and 1 <2 and **bold**")).toBe(
+      "`a < b` and 1 <2 and **bold**",
+    );
   });
 });
