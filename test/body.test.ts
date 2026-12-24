@@ -451,6 +451,10 @@ describe("stripHtml", () => {
       "use `Promise<void>` or `Vec<String>`",
     );
     expect(stripHtml("if (a<b && c>d)")).toBe("if (a<b && c>d)");
+    expect(stripHtml("x<i && y>z a<p || q>r Foo<a, B>")).toBe(
+      "x<i && y>z a<p || q>r Foo<a, B>",
+    );
+    expect(stripHtml('<a href="u" target=_blank>l</a>')).toBe("l");
     expect(stripHtml("<details><summary>x</summary>y</details>")).toBe("xy");
   });
 
