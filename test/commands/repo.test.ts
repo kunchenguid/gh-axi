@@ -433,6 +433,43 @@ describe('repoCommand', () => {
   });
 
   describe('list', () => {
+    it.each([
+      ['--limit', '50'],
+      ['--visibility', 'public'],
+      ['--language', 'Rust'],
+    ])('keeps %s values out of the optional owner position', async (flag, value) => {
+      mockedGhJson.mockResolvedValue([]);
+
+      await repoCommand(['list', flag, value], ctx);
+
+      const [args] = mockedGhJson.mock.calls[0];
+      expect(args.slice(0, 3)).toEqual(['repo', 'list', '--json']);
+      expect(args[args.indexOf(flag) + 1]).toBe(value);
+    });
+
+    it('keeps an explicit owner after mixed filters and repeated limits', async () => {
+      mockedGhJson.mockResolvedValue([]);
+
+      await repoCommand(['list', '--limit=10', '--limit', '20', '--archived', '--language', 'Go', 'octocat', '--visibility=public'], ctx);
+
+      expect(mockedGhJson).toHaveBeenCalledWith([
+        'repo', 'list', 'octocat', '--json', expect.any(String),
+        '--limit', '10', '--visibility', 'public', '--language', 'Go', '--archived',
+      ]);
+    });
+
+    it.each([
+      [['--language', '--limit', '50'], '--language'],
+      [['--language', '--limit', '50', 'octocat'], '--language'],
+      [['--visibility', '--limit=50', 'octocat'], '--visibility'],
+      [['--limit', '--archived', 'octocat'], '--limit'],
+      [['--language', '--language', 'Go', 'octocat'], '--language'],
+      [['--limit', '10', '--language', '--visibility=public', 'octocat'], '--language'],
+    ])('rejects a missing filter value before another flag: %j', async (flags, missing) => {
+      await expect(repoCommand(['list', ...flags], ctx)).rejects.toThrow(`${missing} requires a value`);
+      expect(mockedGhJson).not.toHaveBeenCalled();
+    });
+
     it('emits count line with number of repos', async () => {
       mockedGhJson.mockResolvedValue([
         { name: 'repo-a', description: 'First', visibility: 'PUBLIC', primaryLanguage: { name: 'TypeScript' }, stargazerCount: 10, updatedAt: '2024-01-01T00:00:00Z' },
