@@ -288,10 +288,19 @@ const HTML_TAG_RE =
   /<\/?(?:details|summary|p|br|hr|div|span|sub|sup|img|a|b|i|em|strong|code|pre|kbd|blockquote|ul|ol|li|table|thead|tbody|tr|th|td|h[1-6])(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/gi;
 
 export function stripHtml(text: string): string {
+  // Code spans and fences are literal: split them out so they keep their tags,
+  // comments and entities. Odd indexes are the code segments.
   return text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(HTML_TAG_RE, "")
-    .replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (m) => HTML_ENTITIES[m])
+    .split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part
+            .replace(/<!--[\s\S]*?-->/g, "")
+            .replace(HTML_TAG_RE, "")
+            .replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (m) => HTML_ENTITIES[m]),
+    )
+    .join("")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

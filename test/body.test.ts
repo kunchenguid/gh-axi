@@ -446,6 +446,15 @@ describe("withBodyArgs", () => {
 });
 
 describe("stripHtml", () => {
+  it("keeps markup inside inline and fenced code", () => {
+    expect(stripHtml("Replace `<div>` with `<span>` <b>now</b>")).toBe(
+      "Replace `<div>` with `<span>` now",
+    );
+    expect(
+      stripHtml('```html\n<div class="a">&amp;</div>\n```\n<p>x</p>'),
+    ).toBe('```html\n<div class="a">&amp;</div>\n```\nx');
+  });
+
   it("keeps generics and comparisons that are not HTML tags", () => {
     expect(stripHtml("use `Promise<void>` or `Vec<String>`")).toBe(
       "use `Promise<void>` or `Vec<String>`",

@@ -246,6 +246,7 @@ function normalizePrUrl(
     !args.some(isUrl) ||
     sub === "list" ||
     sub === "create" ||
+    sub === "thread-reply" ||
     !Object.hasOwn(PR_FLAGS, sub)
   ) {
     return repoFlag;

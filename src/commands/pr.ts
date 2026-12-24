@@ -1880,7 +1880,10 @@ const THREAD_REPLY_MUTATION =
 const THREAD_RESOLVE_MUTATION =
   "mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}";
 
-async function prThreadReply(args: string[]): Promise<string> {
+async function prThreadReply(
+  args: string[],
+  ctx?: RepoContext,
+): Promise<string> {
   const resolve = takeBoolFlag(args, "--resolve");
   const body = takeBody(args, { required: true });
   const threadId = args.find((arg) => !arg.startsWith("-"));
@@ -1945,7 +1948,9 @@ async function prThreadReply(args: string[]): Promise<string> {
         field("url"),
         boolYesNo("resolved"),
       ]),
-      renderHelp(getSuggestions({ domain: "pr", action: "thread-reply" })),
+      renderHelp(
+        getSuggestions({ domain: "pr", action: "thread-reply", repo: ctx }),
+      ),
     ]);
   });
 }
@@ -2027,7 +2032,7 @@ export async function prCommand(
       return prThreads(rest, ctx);
     case "thread-reply":
       rejectUnknownFlags(rest, PR_FLAGS["thread-reply"], "pr", "thread-reply");
-      return prThreadReply(rest);
+      return prThreadReply(rest, ctx);
     case "--help":
     case "-h":
     case "help":
