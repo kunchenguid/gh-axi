@@ -480,3 +480,9 @@ describe("stripHtml", () => {
     );
   });
 });
+
+describe("stripHtml comments containing code", () => {
+  it("removes a hidden comment that contains backticks", () => {
+    expect(stripHtml("a <!-- note: `foo` --> b `<div>`")).toBe("a  b `<div>`");
+  });
+});

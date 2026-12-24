@@ -291,12 +291,13 @@ export function stripHtml(text: string): string {
   // Code spans and fences are literal: split them out so they keep their tags,
   // comments and entities. Odd indexes are the code segments.
   return text
-    .split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/)
+    .split(/(<!--[\s\S]*?-->|```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/)
     .map((part, i) =>
       i % 2
-        ? part
+        ? part.startsWith("<!--")
+          ? ""
+          : part
         : part
-            .replace(/<!--[\s\S]*?-->/g, "")
             .replace(HTML_TAG_RE, "")
             .replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (m) => HTML_ENTITIES[m]),
     )
