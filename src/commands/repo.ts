@@ -3,7 +3,7 @@ import type { RepoContext } from '../context.js';
 import { ghJson, ghExec } from '../gh.js';
 import { AxiError } from '../errors.js';
 import { basename, resolve } from 'node:path';
-import { getFlag, hasFlag, takeFlag, takeRequiredFlag, takeBoolFlag, rejectUnknownFlags } from '../args.js';
+import { getFlag, getPositional, hasFlag, takeAllFlags, takeFlag, takeRequiredFlag, takeBoolFlag, rejectUnknownFlags } from '../args.js';
 import {
   field,
   lower,
@@ -267,19 +267,21 @@ async function forkRepo(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 async function listRepos(args: string[], ctx?: RepoContext): Promise<string> {
-  const positionals = args.filter((a) => !a.startsWith('--'));
-  const owner = positionals[1]; // optional
+  // Consume every occurrence before looking for the owner, keeping getFlag's first-value behavior.
+  const rest = args.slice(1);
+  const flags = [...REPO_FLAGS.list];
+  const [limit = '30'] = takeAllFlags(rest, '--limit', flags);
+  const [visibility] = takeAllFlags(rest, '--visibility', flags);
+  const [language] = takeAllFlags(rest, '--language', flags);
+  const owner = getPositional(rest, 0);
 
-  const limit = getFlag(args, '--limit') ?? '30';
   const ghArgs = [
     'repo', 'list',
     '--json', 'name,description,visibility,primaryLanguage,stargazerCount,updatedAt',
     '--limit', limit,
   ];
   if (owner) ghArgs.splice(2, 0, owner); // insert owner after 'list'
-  const visibility = getFlag(args, '--visibility');
   if (visibility) ghArgs.push('--visibility', visibility);
-  const language = getFlag(args, '--language');
   if (language) ghArgs.push('--language', language);
   if (hasFlag(args, '--archived')) ghArgs.push('--archived');
 
