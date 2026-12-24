@@ -458,8 +458,15 @@ describe('repoCommand', () => {
       ]);
     });
 
-    it('rejects a missing filter value before another flag', async () => {
-      await expect(repoCommand(['list', '--language', '--limit', '50'], ctx)).rejects.toThrow('--language requires a value');
+    it.each([
+      [['--language', '--limit', '50'], '--language'],
+      [['--language', '--limit', '50', 'octocat'], '--language'],
+      [['--visibility', '--limit=50', 'octocat'], '--visibility'],
+      [['--limit', '--archived', 'octocat'], '--limit'],
+      [['--language', '--language', 'Go', 'octocat'], '--language'],
+      [['--limit', '10', '--language', '--visibility=public', 'octocat'], '--language'],
+    ])('rejects a missing filter value before another flag: %j', async (flags, missing) => {
+      await expect(repoCommand(['list', ...flags], ctx)).rejects.toThrow(`${missing} requires a value`);
       expect(mockedGhJson).not.toHaveBeenCalled();
     });
 

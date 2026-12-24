@@ -267,12 +267,19 @@ async function forkRepo(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 async function listRepos(args: string[], ctx?: RepoContext): Promise<string> {
-  // Consume every occurrence before looking for the owner, keeping getFlag's first-value behavior.
+  // Check every value in the original order first, so removing one flag can
+  // never hand its neighbor's value or the owner to a flag missing its own.
   const rest = args.slice(1);
-  const flags = [...REPO_FLAGS.list];
-  const [limit = '30'] = takeAllFlags(rest, '--limit', flags);
-  const [visibility] = takeAllFlags(rest, '--visibility', flags);
-  const [language] = takeAllFlags(rest, '--language', flags);
+  rest.forEach((arg, i) => {
+    const next = rest[i + 1];
+    if (arg !== '--archived' && REPO_FLAGS.list.includes(arg) && next !== undefined && REPO_FLAGS.list.includes(next.split('=', 1)[0])) {
+      throw new AxiError(`${arg} requires a value; got ${next}, which is a flag. Use ${arg}=<value> for a dash-leading value.`, 'VALIDATION_ERROR');
+    }
+  });
+  // Consume every occurrence before looking for the owner, keeping getFlag's first-value behavior.
+  const [limit = '30'] = takeAllFlags(rest, '--limit');
+  const [visibility] = takeAllFlags(rest, '--visibility');
+  const [language] = takeAllFlags(rest, '--language');
   const owner = getPositional(rest, 0);
 
   const ghArgs = [
