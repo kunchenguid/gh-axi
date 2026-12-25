@@ -18,6 +18,13 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.57](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.56...gh-axi-v0.1.57) (2026-12-25)
+
+
+### Features
+
+* **pr:** add threads and thread-reply for review threads ([#294](https://github.com/kunchenguid/gh-axi/issues/294)) ([6092ff3](https://github.com/kunchenguid/gh-axi/commit/6092ff3fc8da95050a43b713fe3efd8a7c05ca09))
+
 ## [0.1.56](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.55...gh-axi-v0.1.56) (2026-12-24)
 
 
