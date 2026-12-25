@@ -269,6 +269,44 @@ export async function viewBody(
   return result.body;
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&nbsp;": " ",
+};
+
+/**
+ * Reduce a comment written by a review bot to its readable text: drop HTML
+ * comments (bots hide fingerprints and metadata in them) and tags, keep tag
+ * contents, decode the entities `&` escaping produces, and collapse the blank
+ * runs the removed markup leaves behind. Markdown is left alone.
+ */
+const HTML_TAG_RE =
+  /<\/?(?:details|summary|p|br|hr|div|span|sub|sup|img|a|b|i|em|strong|code|pre|kbd|blockquote|ul|ol|li|table|thead|tbody|tr|th|td|h[1-6])(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/gi;
+
+export function stripHtml(text: string): string {
+  // Code spans and fences are literal: split them out so they keep their tags,
+  // comments and entities. Odd indexes are the code segments.
+  return text
+    .split(/(<!--[\s\S]*?-->|```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2
+        ? part.startsWith("<!--")
+          ? ""
+          : part
+        : part
+            .replace(HTML_TAG_RE, "")
+            .replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (m) => HTML_ENTITIES[m]),
+    )
+    .join("")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Clean up a body string to reduce token cost before truncation. */
 export function cleanBody(text: string): string {
   // Normalize GitHub PR/issue URLs to short references

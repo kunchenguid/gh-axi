@@ -18,6 +18,7 @@ vi.mock("../src/stdin.js", () => ({
 import { isStdinTTY, readStdinSync } from "../src/stdin.js";
 import {
   cleanBody,
+  stripHtml,
   takeBody,
   truncateBody,
   withBodyArgs,
@@ -441,5 +442,47 @@ describe("withBodyArgs", () => {
     ).rejects.toThrow("callback failure");
 
     expect(existsSync(capturedFile)).toBe(false);
+  });
+});
+
+describe("stripHtml", () => {
+  it("keeps markup inside inline and fenced code", () => {
+    expect(stripHtml("Replace `<div>` with `<span>` <b>now</b>")).toBe(
+      "Replace `<div>` with `<span>` now",
+    );
+    expect(
+      stripHtml('```html\n<div class="a">&amp;</div>\n```\n<p>x</p>'),
+    ).toBe('```html\n<div class="a">&amp;</div>\n```\nx');
+  });
+
+  it("keeps generics and comparisons that are not HTML tags", () => {
+    expect(stripHtml("use `Promise<void>` or `Vec<String>`")).toBe(
+      "use `Promise<void>` or `Vec<String>`",
+    );
+    expect(stripHtml("if (a<b && c>d)")).toBe("if (a<b && c>d)");
+    expect(stripHtml("x<i && y>z a<p || q>r Foo<a, B>")).toBe(
+      "x<i && y>z a<p || q>r Foo<a, B>",
+    );
+    expect(stripHtml('<a href="u" target=_blank>l</a>')).toBe("l");
+    expect(stripHtml("<details><summary>x</summary>y</details>")).toBe("xy");
+  });
+
+  // Intent: issue #248 asks for review-bot comments without their HTML.
+  it("drops tags and hidden comments, keeps text, decodes entities", () => {
+    const input =
+      "<details>\n<summary>A &amp; B</summary>\n\nUse <code>x &lt; y</code>.\n</details>\n<!-- fingerprint -->";
+    expect(stripHtml(input)).toBe("A & B\n\nUse x < y.");
+  });
+
+  it("leaves Markdown and non-tag angle brackets alone", () => {
+    expect(stripHtml("`a < b` and 1 <2 and **bold**")).toBe(
+      "`a < b` and 1 <2 and **bold**",
+    );
+  });
+});
+
+describe("stripHtml comments containing code", () => {
+  it("removes a hidden comment that contains backticks", () => {
+    expect(stripHtml("a <!-- note: `foo` --> b `<div>`")).toBe("a  b `<div>`");
   });
 });

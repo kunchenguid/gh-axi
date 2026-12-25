@@ -14,6 +14,7 @@ import {
 } from "../errors.js";
 import {
   takeBody,
+  stripHtml,
   truncateBody,
   viewBody,
   wantsBodyOnly,
@@ -485,11 +486,13 @@ export const PR_FLAGS: Record<string, readonly string[]> = {
   comment: ["--body", "--body-file", "--attach"],
   "update-branch": [],
   revert: [],
+  threads: ["--all", "--full"],
+  "thread-reply": ["--body", "--body-file", "--resolve"],
 };
 
 export const PR_HELP = `usage: gh-axi pr <subcommand> [flags]
-subcommands[15]:
-  list, view <number>, create, edit <number>, close <number>, merge <number>, review <number>, checks <number>, diff <number>, checkout <number>, ready <number>, reopen <number>, comment <number>, update-branch <number>, revert <number>
+subcommands[17]:
+  list, view <number>, create, edit <number>, close <number>, merge <number>, review <number>, checks <number>, diff <number>, checkout <number>, ready <number>, reopen <number>, comment <number>, update-branch <number>, revert <number>, threads <number>, thread-reply <thread-id>
 targets:
   Use a number or https://github.com/OWNER/REPO/pull/NUMBER. The URL must match the configured host and any explicit --repo.
 flags{list}:
@@ -518,6 +521,10 @@ flags{diff}:
   --full (show complete diff without truncation), --patch (accepted for gh compatibility; output is already patch format)
 flags{ready}:
   --undo (convert the PR back to a draft)
+flags{threads}:
+  --all (include resolved threads; default lists unresolved only), --full (show complete first comments without truncation)
+flags{thread-reply}:
+  --body <text> or --body-file <path> (one required), --resolve (resolve the thread after replying)
 examples:
   gh-axi pr list --state open --label bug
   gh-axi pr view 42 --comments
@@ -528,7 +535,9 @@ examples:
   gh-axi pr create --title "Fix login" --attach './before.png#Before'
   gh-axi pr comment 42 --body-file review.md
   gh-axi pr comment 42 --attach ./after.png
-  gh-axi pr merge 42 --squash --delete-branch`;
+  gh-axi pr merge 42 --squash --delete-branch
+  gh-axi pr threads 42
+  gh-axi pr thread-reply PRRT_kwDOExample --body "Fixed in the latest push" --resolve`;
 
 // ---------------------------------------------------------------------------
 // Subcommands
@@ -1715,6 +1724,238 @@ async function prRevert(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
+// Review threads
+// ---------------------------------------------------------------------------
+
+interface ReviewThreadNode {
+  id: string;
+  isResolved: boolean;
+  isOutdated: boolean;
+  path: string | null;
+  line: number | null;
+  originalLine: number | null;
+  comments: {
+    totalCount: number;
+    nodes: { author: { login: string } | null; body: string }[];
+  };
+}
+
+interface ReviewThreadsPage {
+  data?: {
+    repository?: {
+      pullRequest?: {
+        reviewThreads: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          nodes: ReviewThreadNode[];
+        };
+      } | null;
+    } | null;
+  };
+}
+
+const REVIEW_THREADS_QUERY =
+  "query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved isOutdated path line originalLine comments(first:1){totalCount nodes{author{login} body}}}}}}}";
+
+// 10 pages of 100 threads; a PR past this still gets a visible cap notice.
+const MAX_THREAD_PAGES = 10;
+
+/**
+ * `gh api` rejects `--repo`, so the repository goes in as GraphQL variables:
+ * explicit values when the context is known, otherwise `gh`'s own
+ * `{owner}`/`{repo}` placeholders, which it fills from the current checkout.
+ * Placeholders only expand in `-F` fields.
+ */
+function repoGraphqlFields(ctx?: RepoContext): string[] {
+  return ctx
+    ? ["-f", `owner=${ctx.owner}`, "-f", `name=${ctx.name}`]
+    : ["-F", "owner={owner}", "-F", "name={repo}"];
+}
+
+async function fetchReviewThreads(
+  num: number,
+  ctx?: RepoContext,
+): Promise<{ threads: ReviewThreadNode[]; capped: boolean }> {
+  const threads: ReviewThreadNode[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_THREAD_PAGES; page += 1) {
+    const ghArgs = [
+      "api",
+      "graphql",
+      "-f",
+      `query=${REVIEW_THREADS_QUERY}`,
+      ...repoGraphqlFields(ctx),
+      "-F",
+      `number=${num}`,
+    ];
+    if (after) ghArgs.push("-f", `after=${after}`);
+    const result: ReviewThreadsPage = await ghJson<ReviewThreadsPage>(ghArgs);
+    const connection = result.data?.repository?.pullRequest?.reviewThreads;
+    if (!connection) {
+      throw new AxiError(`PR #${num} not found`, "NOT_FOUND", [
+        "Run `gh-axi pr list` to see pull requests",
+      ]);
+    }
+    threads.push(...connection.nodes);
+    if (!connection.pageInfo.hasNextPage) return { threads, capped: false };
+    after = connection.pageInfo.endCursor;
+  }
+  return { threads, capped: true };
+}
+
+function threadLocation(thread: ReviewThreadNode): string {
+  const line = thread.line ?? thread.originalLine;
+  const path = thread.path ?? "(no file)";
+  return line === null ? path : `${path}:${line}`;
+}
+
+async function prThreads(args: string[], ctx?: RepoContext): Promise<string> {
+  const all = takeBoolFlag(args, "--all");
+  const full = takeBoolFlag(args, "--full");
+  const num = takeNumber(args, "PR");
+
+  const { threads, capped } = await fetchReviewThreads(num, ctx);
+  const unresolved = threads.filter((t) => !t.isResolved).length;
+  const visible = all ? threads : threads.filter((t) => !t.isResolved);
+
+  const summary = capped
+    ? `${unresolved} unresolved of the first ${threads.length} threads (capped at ${MAX_THREAD_PAGES * 100}; older threads not shown)`
+    : `${unresolved} unresolved of ${threads.length} threads`;
+  const blocks = [encode({ pr: num, summary })];
+
+  if (visible.length === 0) {
+    blocks.push(
+      encode({
+        threads: all
+          ? "0 review threads"
+          : `0 unresolved review threads (${threads.length - unresolved} resolved; use --all to include them)`,
+      }),
+    );
+  } else {
+    const rows = visible.map((t) => {
+      const first = t.comments.nodes[0];
+      const flags = [t.isResolved ? "resolved" : "unresolved"];
+      if (t.isOutdated) flags.push("outdated");
+      return {
+        id: t.id,
+        location: threadLocation(t),
+        author: first?.author?.login ?? "unknown",
+        state: flags.join(","),
+        replies: Math.max(t.comments.totalCount - 1, 0),
+        body: full
+          ? stripHtml(first?.body ?? "")
+          : truncateBody(stripHtml(first?.body ?? ""), 300, {
+              originalHint: "use --full to see original",
+              fullHint: "use --full to see complete comment",
+            }),
+      };
+    });
+    blocks.push(
+      renderList("threads", rows, [
+        field("id"),
+        field("location"),
+        field("author"),
+        field("state"),
+        field("replies"),
+        field("body"),
+      ]),
+    );
+  }
+  blocks.push(
+    renderHelp(
+      getSuggestions({
+        domain: "pr",
+        action: "threads",
+        id: num,
+        state: all ? "all" : "unresolved-only",
+        isEmpty: visible.length === 0,
+        repo: ctx,
+      }),
+    ),
+  );
+  return renderOutput(blocks);
+}
+
+const THREAD_REPLY_MUTATION =
+  "mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id url}}}";
+const THREAD_RESOLVE_MUTATION =
+  "mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}";
+
+async function prThreadReply(
+  args: string[],
+  ctx?: RepoContext,
+): Promise<string> {
+  const resolve = takeBoolFlag(args, "--resolve");
+  const body = takeBody(args, { required: true });
+  const threadId = args.find((arg) => !arg.startsWith("-"));
+  if (!threadId || args.filter((arg) => !arg.startsWith("-")).length !== 1) {
+    throw new AxiError(
+      "pr thread-reply needs exactly one thread id",
+      "VALIDATION_ERROR",
+      ["Run `gh-axi pr threads <number>` to list thread ids"],
+    );
+  }
+
+  return withBodyArgs(body, async (bodyArgs) => {
+    const [bodyFlag, bodyValue] = bodyArgs;
+    const reply = await ghJson<{
+      data?: {
+        addPullRequestReviewThreadReply?: {
+          comment?: { url?: string } | null;
+        } | null;
+      };
+    }>([
+      "api",
+      "graphql",
+      "-f",
+      `query=${THREAD_REPLY_MUTATION}`,
+      "-f",
+      `thread=${threadId}`,
+      // gh reads a `-F body=@file` field from disk, which keeps large bodies
+      // off the command line; `-f` sends the text verbatim.
+      ...(bodyFlag === "--body-file"
+        ? ["-F", `body=@${bodyValue}`]
+        : ["-f", `body=${bodyValue}`]),
+    ]);
+    const url = reply.data?.addPullRequestReviewThreadReply?.comment?.url;
+    if (!url) {
+      throw new AxiError(
+        `Thread ${threadId} was not found or does not accept replies`,
+        "NOT_FOUND",
+        ["Run `gh-axi pr threads <number>` to list thread ids"],
+      );
+    }
+
+    let resolved = false;
+    if (resolve) {
+      try {
+        await ghJson([
+          "api",
+          "graphql",
+          "-f",
+          `query=${THREAD_RESOLVE_MUTATION}`,
+          "-f",
+          `thread=${threadId}`,
+        ]);
+        resolved = true;
+      } catch (error) {
+        throw MutationFollowupError.from(`reply ${url}`, error);
+      }
+    }
+
+    return renderOutput([
+      renderDetail("thread_reply", { thread: threadId, url, resolved }, [
+        field("thread"),
+        field("url"),
+        boolYesNo("resolved"),
+      ]),
+      renderHelp(
+        getSuggestions({ domain: "pr", action: "thread-reply", repo: ctx }),
+      ),
+    ]);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
@@ -1786,6 +2027,12 @@ export async function prCommand(
     case "revert":
       rejectUnknownFlags(rest, PR_FLAGS.revert, "pr", "revert");
       return prRevert(rest, ctx);
+    case "threads":
+      rejectUnknownFlags(rest, PR_FLAGS.threads, "pr", "threads");
+      return prThreads(rest, ctx);
+    case "thread-reply":
+      rejectUnknownFlags(rest, PR_FLAGS["thread-reply"], "pr", "thread-reply");
+      return prThreadReply(rest, ctx);
     case "--help":
     case "-h":
     case "help":
