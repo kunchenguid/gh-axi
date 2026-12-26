@@ -3,7 +3,7 @@ import { runAxiCli } from "axi-sdk-js";
 import { resolveRepo, type RepoContext } from "./context.js";
 import { homeCommand } from "./commands/home.js";
 import { issueCommand, ISSUE_HELP } from "./commands/issue.js";
-import { prCommand, PR_HELP } from "./commands/pr.js";
+import { prCommand, PR_FLAGS, PR_HELP } from "./commands/pr.js";
 import { runCommand, RUN_HELP } from "./commands/run.js";
 import { workflowCommand, WORKFLOW_HELP } from "./commands/workflow.js";
 import { releaseCommand, RELEASE_HELP } from "./commands/release.js";
@@ -22,6 +22,7 @@ import { resolveHost, type HostContext } from "./host.js";
 import { VERSION } from "./version.js";
 import { withSuggestionHost } from "./suggestions.js";
 import { takeSingleRequiredFlag } from "./args.js";
+import { wantsBodyOnly } from "./body.js";
 import {
   AxiError,
   exitCodeForError,
@@ -137,18 +138,39 @@ function formatCliError(error: unknown) {
 }
 
 export async function main(options: MainOptions = {}): Promise<void> {
+  // The SDK appends one LF to every successful result. Drop only that
+  // terminator on body-only views, preserving any newlines in the body.
+  let bodyOnly = false;
+  const stdout = (options.argv ?? process.argv.slice(2)).includes("--body-only")
+    ? {
+        write: (text: string) =>
+          (options.stdout ?? process.stdout).write(
+            bodyOnly && text.endsWith("\n") ? text.slice(0, -1) : text,
+          ),
+      }
+    : options.stdout;
   await runAxiCli<CliContext | undefined>({
     ...(options.argv ? { argv: options.argv } : {}),
     description: DESCRIPTION,
     version: VERSION,
     topLevelHelp: TOP_HELP,
-    ...(options.stdout ? { stdout: options.stdout } : {}),
+    ...(stdout ? { stdout } : {}),
     home: withRepoContext(undefined, homeCommand),
     commands: COMMANDS,
     getCommandHelp: (command) => COMMAND_HELP[command],
-    formatError: formatCliError,
+    formatError(error) {
+      bodyOnly = false;
+      return formatCliError(error);
+    },
     resolveContext: ({ command, args }) => {
-      const { repoFlag, hostFlag } = parseRepoContextArgs(command, args);
+      const { repoFlag, hostFlag, strippedArgs } = parseRepoContextArgs(
+        command,
+        args,
+      );
+      bodyOnly =
+        (command === "pr" || command === "issue") &&
+        strippedArgs[0] === "view" &&
+        wantsBodyOnly(strippedArgs);
       // Explicit --hostname wins over the GH_HOST env var. Setting GH_HOST here
       // means the child `gh` process (which inherits process.env) targets the
       // configured host, and resolveHost() reflects it for URL parsing/building.
@@ -210,6 +232,87 @@ function resolveHostContext(
     return undefined;
   }
   return { value: resolveHost(hostFlag), source: "flag" };
+}
+
+/** Turn a positional PR URL into the same target as <number> -R <owner/repo>. */
+function normalizePrUrl(
+  args: string[],
+  repoFlag?: string,
+  hostFlag?: string,
+): string | undefined {
+  const sub = args[0];
+  const isUrl = (arg: string) => /^https?:\/\//i.test(arg);
+  if (
+    !args.some(isUrl) ||
+    sub === "list" ||
+    sub === "create" ||
+    sub === "thread-reply" ||
+    !Object.hasOwn(PR_FLAGS, sub)
+  ) {
+    return repoFlag;
+  }
+
+  // Only a separate value consumes the next token. In particular, --comment
+  // takes text on close/reopen but is a switch on review.
+  const valueFlags: Record<string, readonly string[]> = {
+    view: ["--fields", "--json"],
+    edit: PR_FLAGS.edit,
+    close: PR_FLAGS.close,
+    reopen: PR_FLAGS.reopen,
+    comment: PR_FLAGS.comment,
+    merge: [
+      "--method",
+      "--body",
+      "--body-file",
+      "--subject",
+      "--match-head-commit",
+    ],
+    review: ["--body", "--body-file", "--match-head-commit"],
+    checks: ["--interval"],
+  };
+  const positions: number[] = [];
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === "--") {
+      while (++i < args.length) positions.push(i);
+      break;
+    }
+    if (valueFlags[sub]?.includes(args[i])) i++;
+    else if (!args[i].startsWith("-")) positions.push(i);
+  }
+  const index = positions.find((i) => isUrl(args[i]));
+  if (index === undefined) return repoFlag;
+  if (positions.length !== 1) {
+    throw new AxiError("Pass one PR number or URL", "VALIDATION_ERROR");
+  }
+
+  const match = args[index].match(
+    /^https:\/\/([\w.:-]+)\/(\w[\w-]*\/(?!\.{1,2}\/)[\w.-]+)\/pull\/([1-9]\d*)(?:\/(?:files|commits|checks)(?:\/[^?#\s]*)?)?\/?(?:[?#]\S*)?$/i,
+  );
+  if (!match || !Number.isSafeInteger(Number(match[3]))) {
+    throw new AxiError(
+      "Expected a PR URL like https://github.com/OWNER/REPO/pull/42",
+      "VALIDATION_ERROR",
+    );
+  }
+  const [, host, repo, number] = match;
+  const configured = resolveHost(hostFlag);
+  if (host.toLowerCase() !== configured.toLowerCase()) {
+    throw new AxiError(
+      `PR URL host ${host} conflicts with configured host ${configured}`,
+      "VALIDATION_ERROR",
+    );
+  }
+  if (repoFlag !== undefined && repo.toLowerCase() !== repoFlag.toLowerCase()) {
+    throw new AxiError(
+      `PR URL repository ${repo} conflicts with --repo ${repoFlag}`,
+      "VALIDATION_ERROR",
+    );
+  }
+
+  // Some handlers take the first number before consuming numeric option values.
+  args.splice(index, 1);
+  args.splice(1, 0, number);
+  return repo;
 }
 
 /**
@@ -312,6 +415,10 @@ function parseRepoContextArgs(
         "VALIDATION_ERROR",
       );
     }
+  }
+
+  if (command === "pr") {
+    repoFlag = normalizePrUrl(stripped, repoFlag, hostFlag);
   }
 
   return { repoFlag, hostFlag, strippedArgs: stripped };

@@ -3,7 +3,7 @@ import type { RepoContext } from '../context.js';
 import { ghJson, ghExec } from '../gh.js';
 import { AxiError } from '../errors.js';
 import { basename, resolve } from 'node:path';
-import { getFlag, hasFlag, takeFlag, takeRequiredFlag, takeBoolFlag, rejectUnknownFlags } from '../args.js';
+import { getFlag, getPositional, hasFlag, takeAllFlags, takeFlag, takeRequiredFlag, takeBoolFlag, rejectUnknownFlags } from '../args.js';
 import {
   field,
   lower,
@@ -267,19 +267,28 @@ async function forkRepo(args: string[], ctx?: RepoContext): Promise<string> {
 }
 
 async function listRepos(args: string[], ctx?: RepoContext): Promise<string> {
-  const positionals = args.filter((a) => !a.startsWith('--'));
-  const owner = positionals[1]; // optional
+  // Check every value in the original order first, so removing one flag can
+  // never hand its neighbor's value or the owner to a flag missing its own.
+  const rest = args.slice(1);
+  rest.forEach((arg, i) => {
+    const next = rest[i + 1];
+    if (arg !== '--archived' && REPO_FLAGS.list.includes(arg) && next !== undefined && REPO_FLAGS.list.includes(next.split('=', 1)[0])) {
+      throw new AxiError(`${arg} requires a value; got ${next}, which is a flag. Use ${arg}=<value> for a dash-leading value.`, 'VALIDATION_ERROR');
+    }
+  });
+  // Consume every occurrence before looking for the owner, keeping getFlag's first-value behavior.
+  const [limit = '30'] = takeAllFlags(rest, '--limit');
+  const [visibility] = takeAllFlags(rest, '--visibility');
+  const [language] = takeAllFlags(rest, '--language');
+  const owner = getPositional(rest, 0);
 
-  const limit = getFlag(args, '--limit') ?? '30';
   const ghArgs = [
     'repo', 'list',
     '--json', 'name,description,visibility,primaryLanguage,stargazerCount,updatedAt',
     '--limit', limit,
   ];
   if (owner) ghArgs.splice(2, 0, owner); // insert owner after 'list'
-  const visibility = getFlag(args, '--visibility');
   if (visibility) ghArgs.push('--visibility', visibility);
-  const language = getFlag(args, '--language');
   if (language) ghArgs.push('--language', language);
   if (hasFlag(args, '--archived')) ghArgs.push('--archived');
 

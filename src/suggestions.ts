@@ -352,6 +352,33 @@ const table: SuggestionEntry[] = [
     ],
   },
 
+  // PR threads
+  {
+    match: (c) =>
+      c.domain === "pr" && c.action === "threads" && c.isEmpty !== true,
+    lines: (c) => [
+      `Run \`gh-axi${repoFlag(c)} pr thread-reply <id> --body "..." --resolve\` to reply and resolve a thread`,
+    ],
+  },
+  {
+    match: (c) =>
+      c.domain === "pr" && c.action === "threads" && c.isEmpty === true,
+    lines: (c) => [
+      ...(c.state === "unresolved-only"
+        ? [
+            `Run \`gh-axi${repoFlag(c)} pr threads ${c.id} --all\` to include resolved threads`,
+          ]
+        : []),
+      `Run \`gh-axi${repoFlag(c)} pr view ${c.id} --reviews\` to see review submissions`,
+    ],
+  },
+  {
+    match: (c) => c.domain === "pr" && c.action === "thread-reply",
+    lines: (c) => [
+      `Run \`gh-axi${repoFlag(c)} pr threads <number>\` to see the remaining unresolved threads`,
+    ],
+  },
+
   // PR revert
   {
     match: (c) => c.domain === "pr" && c.action === "revert",

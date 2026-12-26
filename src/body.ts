@@ -1,7 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { takeBoolFlag } from "./args.js";
+import type { RepoContext } from "./context.js";
 import { AxiError } from "./errors.js";
+import { ghJson } from "./gh.js";
 import { isStdinTTY, readStdinSync } from "./stdin.js";
 
 /**
@@ -233,6 +236,77 @@ export function takeBody(
   return resolvedValue;
 }
 
+/** Check the same view option at the command and SDK output boundaries. */
+export function wantsBodyOnly(args: string[]): boolean {
+  const end = args.indexOf("--");
+  const options = args.slice(0, end === -1 ? undefined : end);
+  if (!takeBoolFlag(options, "--body-only")) return false;
+  // Repo and host flags have already been stripped. Other view options
+  // change the output shape and cannot apply to verbatim Markdown.
+  const other = options.find((arg) => arg.startsWith("--"));
+  if (other) {
+    throw new AxiError(
+      `--body-only cannot combine with ${other.split("=", 1)[0]}`,
+      "VALIDATION_ERROR",
+    );
+  }
+  return true;
+}
+
+export async function viewBody(
+  command: "pr" | "issue",
+  number: number,
+  ctx?: RepoContext,
+): Promise<string> {
+  const result = await ghJson<{ body: unknown }>(
+    [command, "view", String(number), "--json", "body"],
+    ctx,
+  );
+  if (result?.body === null) return "";
+  if (typeof result?.body !== "string") {
+    throw new AxiError("Expected a body from gh", "UNKNOWN");
+  }
+  return result.body;
+}
+
+const HTML_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&nbsp;": " ",
+};
+
+/**
+ * Reduce a comment written by a review bot to its readable text: drop HTML
+ * comments (bots hide fingerprints and metadata in them) and tags, keep tag
+ * contents, decode the entities `&` escaping produces, and collapse the blank
+ * runs the removed markup leaves behind. Markdown is left alone.
+ */
+const HTML_TAG_RE =
+  /<\/?(?:details|summary|p|br|hr|div|span|sub|sup|img|a|b|i|em|strong|code|pre|kbd|blockquote|ul|ol|li|table|thead|tbody|tr|th|td|h[1-6])(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/gi;
+
+export function stripHtml(text: string): string {
+  // Code spans and fences are literal: split them out so they keep their tags,
+  // comments and entities. Odd indexes are the code segments.
+  return text
+    .split(/(<!--[\s\S]*?-->|```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2
+        ? part.startsWith("<!--")
+          ? ""
+          : part
+        : part
+            .replace(HTML_TAG_RE, "")
+            .replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, (m) => HTML_ENTITIES[m]),
+    )
+    .join("")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Clean up a body string to reduce token cost before truncation. */
 export function cleanBody(text: string): string {
   // Normalize GitHub PR/issue URLs to short references
@@ -308,12 +382,39 @@ export function truncateBody(
 export const LARGE_BODY_THRESHOLD = 30_000;
 
 /**
+ * Length of `arg` after Node (libuv `quote_cmd_arg`) quotes it for a Windows
+ * command line. The 32,767-character limit applies to the quoted form, so a
+ * body full of `"` or `\` can overflow it while its raw length looks safe.
+ * An argument with no space, tab or quote is passed unquoted. Otherwise it
+ * gains two outer quotes, a backslash before each `"`, and a doubled
+ * backslash for each one that precedes a `"` or the closing quote. The same
+ * count is used on every platform so the choice of inline or file does not
+ * depend on where the tests run.
+ */
+function windowsQuotedLength(arg: string): number {
+  if (arg === "") return 2;
+  if (!/[ \t"]/.test(arg)) return arg.length;
+  let extra = 2;
+  let pendingBackslashes = 0;
+  for (const ch of arg) {
+    if (ch === "\\") {
+      pendingBackslashes++;
+    } else {
+      if (ch === '"') extra += pendingBackslashes + 1;
+      pendingBackslashes = 0;
+    }
+  }
+  return arg.length + extra + pendingBackslashes;
+}
+
+/**
  * Execute a callback with arguments for forwarding a body to gh.
  *
- * Bodies at or below `LARGE_BODY_THRESHOLD` characters stay on the command
- * line as `["--body", body]`. Larger bodies are written to a temporary UTF-8
- * file and forwarded as `["--body-file", path]` so that command-line length
- * limits (32 KB on Windows, 128 KB on Linux) do not reject the spawned process.
+ * Bodies whose Windows-quoted length is at or below `LARGE_BODY_THRESHOLD`
+ * characters stay on the command line as `["--body", body]`. Larger bodies are
+ * written to a temporary UTF-8 file and forwarded as `["--body-file", path]`
+ * so that command-line length limits (32 KB on Windows, 128 KB on Linux) do
+ * not reject the spawned process.
  * The temporary directory is removed when the callback settles. Commands whose
  * gh flags differ (for example `--notes`/`--notes-file`) pass their own names.
  */
@@ -325,7 +426,7 @@ export async function withBodyArgs<T>(
   if (body === undefined) {
     return fn([]);
   }
-  if (body.length > LARGE_BODY_THRESHOLD) {
+  if (windowsQuotedLength(body) > LARGE_BODY_THRESHOLD) {
     const dir = mkdtempSync(join(tmpdir(), "gh-axi-body-"));
     const file = join(dir, "body.md");
     try {

@@ -89,8 +89,11 @@ gh-axi                          # dashboard - live state, no args needed
 gh-axi issue list               # list issues in current repo
 gh-axi issue subissue list 16   # list sub-issues for issue #16
 gh-axi pr view 42               # view pull request #42
+gh-axi pr view https://github.com/cli/cli/pull/1 --comments
 gh-axi pr view 42 --fields number,title,headRefOid,reviews  # select fields as TOON
 gh-axi issue view 42 --fields blockedBy,blocking  # issue dependencies as TOON
+gh-axi pr threads 42            # unresolved review threads with ids, one row each
+gh-axi pr thread-reply PRRT_kwDOExample --body "Fixed" --resolve  # reply to a thread and resolve it
 gh-axi discussion view 66 --comments  # read a discussion with replies nested under each comment
 gh-axi stack init model api ui  # create or adopt a stack of branches
 gh-axi stack submit --open      # create ready-for-review stacked PRs without prompts
@@ -126,10 +129,16 @@ The no-argument dashboard reports `0 open` only after a successful empty read.
 A failed read shows `issues: unknown (fetch failed)` or `prs: unknown (fetch failed)` and preserves the other section's successfully fetched results.
 These read failures leave the dashboard's exit status at 0 so session hooks can still use it.
 
+`gh-axi pr view <number> --body-only` and `gh-axi issue view <number> --body-only` write just the Markdown body without adding a newline. An empty or null body produces zero bytes. Use this mode on its own and check that the command succeeded before editing the file and passing it to `edit --body-file`. For example, `gh-axi pr view 42 --body-only > body.md` saves the description to disk.
+
 For multi-line issue, PR, review, or comment text, write Markdown to a UTF-8 file and pass `--body-file <path>` on the relevant command.
 For releases, `--body` and `--body-file` are aliases for release notes, alongside `--notes` and `--notes-file`.
 Any of these file flags also accepts `-` to read the Markdown from piped stdin (`cat body.md | gh-axi pr comment 42 --body-file -`); an interactive terminal or empty pipe is rejected instead of waited on.
 For multi-line variable values, pipe stdin to `gh-axi variable set <name>`; `--body`/`-b` is for inline values only.
+
+Every `gh-axi pr` command that accepts a PR number also accepts `https://github.com/OWNER/REPO/pull/NUMBER`, including its `/files`, `/commits` and `/checks` tab links.
+The URL selects the repository even outside a checkout or when `GH_REPO` points elsewhere.
+An explicit `-R` or `--repo` must match. For GitHub Enterprise URLs, set `--hostname` or `GH_HOST` to the URL's host.
 
 `gh-axi pr view <number> --fields <a,b,c>` selects exactly the named `gh pr view --json` fields and renders them under `pull_request` as TOON, preserving field names, nested metadata and complete values. `gh-axi pr --help` lists the available fields. Missing, blank or unknown fields and repeated `--fields` flags are rejected locally. This opt-in mode cannot combine with `--comments`, `--reviews`, `--checks` or `--full`. Without `--fields`, the default view and those modes are unchanged.
 
@@ -158,6 +167,8 @@ When truncation happens, gh-axi best-effort saves the complete log to a temp fil
 `gh-axi pr checks <number>` and the `checks` summary of `gh-axi pr view <number>` bucket every entry of the PR's status-check rollup as `pass`, `fail`, `skip`, `pending`, or `cancel`, covering both check runs (GitHub Actions and similar) and legacy commit statuses (Vercel, `ci/circleci`, and similar).
 Matching `gh pr checks`: a cancelled check run gets its own `cancelled` count instead of counting as failed (a cancelled run delivered no verdict about the code), and a stale check run counts as pending because its result no longer applies to the head commit. Timed-out, action-required, and startup-failure check runs still count as failed, so a red PR is never reported as merely unfinished. Like `gh pr checks`, only the latest run of each check is counted: a re-run supersedes the earlier run of the same check, so a failure fixed by a passing re-run no longer shows.
 For an open PR, `gh-axi pr view <number>` also prints `merge_state` right after `checks`: GitHub's merge state lowercased (`clean`, `dirty`, `behind`, `blocked`, ...), with a short hint on states that need action. Merged and closed PRs omit it, since GitHub no longer reports a meaningful value for them.
+
+`gh-axi pr threads <number>` lists the unresolved review threads of a PR, one row per thread: `id`, `location` (`path:line`), `author` and `body` of the first comment, `state` (`unresolved`, `resolved`, `outdated`) and the number of `replies`. HTML that review bots add (`<details>`, `<summary>`, hidden comments) is stripped from the body, which is truncated unless `--full` is given. `--all` adds resolved threads, and a PR without matching threads prints an explicit `0 ... review threads` line. `gh-axi pr thread-reply <thread-id> --body <text>` (or `--body-file`) replies to a thread by the `id` that `pr threads` printed, and `--resolve` also resolves it; resolving an already resolved thread succeeds. If the reply is posted but resolving fails, the error says so and the reply is not repeated.
 
 `gh-axi pr checks <number> --failed` lists only the failing checks; the summary line still counts the full rollup. `gh-axi pr checks` exits like `gh pr checks`: 1 when a check failed or no check results are reported for the PR head commit, 8 when a check is still pending, and 0 otherwise. `--watch` polls every 10 seconds (`--interval <seconds>` to change it) until no check is pending and then prints the final rollup; `--fail-fast` stops the watch at the first failing check. `gh-axi pr view <number> --checks` appends the same detailed rollup to the PR detail, `gh-axi pr list --fields updatedAt` adds a relative `updated_at` column (`headRefName` and `baseRefName` add `head` and `base` branch columns) (`search issues` and `search prs` take `--fields` too, for cross-repo columns such as `updatedAt`, `url` and `isDraft`), and `gh-axi pr diff` accepts `--patch` as a no-op for `gh` compatibility since its output is already patch format.
 

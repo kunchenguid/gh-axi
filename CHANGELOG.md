@@ -18,6 +18,42 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.57](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.56...gh-axi-v0.1.57) (2026-12-25)
+
+
+### Features
+
+* **pr:** add threads and thread-reply for review threads ([#294](https://github.com/kunchenguid/gh-axi/issues/294)) ([6092ff3](https://github.com/kunchenguid/gh-axi/commit/6092ff3fc8da95050a43b713fe3efd8a7c05ca09))
+
+## [0.1.56](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.55...gh-axi-v0.1.56) (2026-12-24)
+
+
+### Features
+
+* **pr:** accept pull request URLs as positional targets ([#289](https://github.com/kunchenguid/gh-axi/issues/289)) ([a8cbcc2](https://github.com/kunchenguid/gh-axi/commit/a8cbcc2f9253cc62e990ef753bdcd7f4f12b3f37))
+* **view:** print issue and PR bodies verbatim with --body-only ([#290](https://github.com/kunchenguid/gh-axi/issues/290)) ([d695157](https://github.com/kunchenguid/gh-axi/commit/d695157f4742267f2a915d74a37d33f4b45adb53))
+
+
+### Bug Fixes
+
+* **repo:** keep list flag values out of the optional owner ([#293](https://github.com/kunchenguid/gh-axi/issues/293)) ([3ffb4c6](https://github.com/kunchenguid/gh-axi/commit/3ffb4c6001319d020185965930187e7abf28107f))
+
+## [0.1.55](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.54...gh-axi-v0.1.55) (2026-12-20)
+
+
+### Bug Fixes
+
+* **body:** measure bodies as Windows quotes them before inlining ([#287](https://github.com/kunchenguid/gh-axi/issues/287)) ([a3bd2d6](https://github.com/kunchenguid/gh-axi/commit/a3bd2d6799de2f6d49b68394f33b1cbf5bf259f6)), closes [#269](https://github.com/kunchenguid/gh-axi/issues/269)
+
+## [0.1.54](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.53...gh-axi-v0.1.54) (2026-12-11)
+
+
+### Features
+
+* accept gh's --json as an alias for --fields ([#284](https://github.com/kunchenguid/gh-axi/issues/284)) ([4aeba02](https://github.com/kunchenguid/gh-axi/commit/4aeba0284e795e0a572b1a0ec933bdca48ad63f3))
+* **api:** accept gh api's -f, -F, -H, -q, -t and --method spellings ([#283](https://github.com/kunchenguid/gh-axi/issues/283)) ([b771423](https://github.com/kunchenguid/gh-axi/commit/b7714230af6be0ebd09b992ff903fdb2a96360d2))
+* **issue,pr:** forward --comment on reopen ([#281](https://github.com/kunchenguid/gh-axi/issues/281)) ([39d3689](https://github.com/kunchenguid/gh-axi/commit/39d36893bbfb57a6101c656ac62bf91ed08eaee5))
+
 ## [0.1.53](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.52...gh-axi-v0.1.53) (2026-12-01)
 
 

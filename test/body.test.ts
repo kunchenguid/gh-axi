@@ -18,6 +18,7 @@ vi.mock("../src/stdin.js", () => ({
 import { isStdinTTY, readStdinSync } from "../src/stdin.js";
 import {
   cleanBody,
+  stripHtml,
   takeBody,
   truncateBody,
   withBodyArgs,
@@ -387,6 +388,47 @@ describe("withBodyArgs", () => {
     expect(existsSync(capturedFile)).toBe(false);
   });
 
+  // Issue #269: on Windows, Node quotes each argument before spawning gh, so a
+  // body under the threshold can still overflow the 32,767-character command
+  // line. The decision uses the quoted length.
+  describe("measures the body as Windows quotes it", () => {
+    const route = (body: string) => withBodyArgs(body, async (args) => args[0]);
+
+    it("writes 29,999 characters holding 3,000 double quotes to a file (33,001 quoted)", async () => {
+      const body = 'a "b" '.repeat(1500) + "x".repeat(29999 - 9000);
+      expect(body.length).toBe(29999);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("writes 29,999 characters holding 1,400 backslash-quote pairs to a file (32,801 quoted)", async () => {
+      const body = '\\"x'.repeat(1400) + " " + "x".repeat(29999 - 4201);
+      expect(body.length).toBe(29999);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("writes 28,000 characters to a file when 1,999 backslashes before one quote bring it to 30,002 quoted", async () => {
+      const body = "a b" + "\\".repeat(1999) + '"' + "x".repeat(28000 - 2003);
+      expect(body.length).toBe(28000);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("writes 29,000 characters ending in 1,000 backslashes after a space to a file (30,002 quoted)", async () => {
+      const body = "a b" + "x".repeat(29000 - 1003) + "\\".repeat(1000);
+      expect(body.length).toBe(29000);
+      expect(await route(body)).toBe("--body-file");
+    });
+
+    it("keeps 29,999 characters ending in 1,000 backslashes inline when nothing needs quoting", async () => {
+      const body = "x".repeat(29999 - 1000) + "\\".repeat(1000);
+      expect(await route(body)).toBe("--body");
+    });
+
+    it("keeps 29,998 characters with a space inline (30,000 quoted)", async () => {
+      const body = "a b" + "x".repeat(29998 - 3);
+      expect(await route(body)).toBe("--body");
+    });
+  });
+
   it("cleans up temp file even if callback throws", async () => {
     const largeBody = "x".repeat(LARGE_BODY_THRESHOLD + 1);
     let capturedFile = "";
@@ -400,5 +442,47 @@ describe("withBodyArgs", () => {
     ).rejects.toThrow("callback failure");
 
     expect(existsSync(capturedFile)).toBe(false);
+  });
+});
+
+describe("stripHtml", () => {
+  it("keeps markup inside inline and fenced code", () => {
+    expect(stripHtml("Replace `<div>` with `<span>` <b>now</b>")).toBe(
+      "Replace `<div>` with `<span>` now",
+    );
+    expect(
+      stripHtml('```html\n<div class="a">&amp;</div>\n```\n<p>x</p>'),
+    ).toBe('```html\n<div class="a">&amp;</div>\n```\nx');
+  });
+
+  it("keeps generics and comparisons that are not HTML tags", () => {
+    expect(stripHtml("use `Promise<void>` or `Vec<String>`")).toBe(
+      "use `Promise<void>` or `Vec<String>`",
+    );
+    expect(stripHtml("if (a<b && c>d)")).toBe("if (a<b && c>d)");
+    expect(stripHtml("x<i && y>z a<p || q>r Foo<a, B>")).toBe(
+      "x<i && y>z a<p || q>r Foo<a, B>",
+    );
+    expect(stripHtml('<a href="u" target=_blank>l</a>')).toBe("l");
+    expect(stripHtml("<details><summary>x</summary>y</details>")).toBe("xy");
+  });
+
+  // Intent: issue #248 asks for review-bot comments without their HTML.
+  it("drops tags and hidden comments, keeps text, decodes entities", () => {
+    const input =
+      "<details>\n<summary>A &amp; B</summary>\n\nUse <code>x &lt; y</code>.\n</details>\n<!-- fingerprint -->";
+    expect(stripHtml(input)).toBe("A & B\n\nUse x < y.");
+  });
+
+  it("leaves Markdown and non-tag angle brackets alone", () => {
+    expect(stripHtml("`a < b` and 1 <2 and **bold**")).toBe(
+      "`a < b` and 1 <2 and **bold**",
+    );
+  });
+});
+
+describe("stripHtml comments containing code", () => {
+  it("removes a hidden comment that contains backticks", () => {
+    expect(stripHtml("a <!-- note: `foo` --> b `<div>`")).toBe("a  b `<div>`");
   });
 });
