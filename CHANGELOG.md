@@ -18,6 +18,13 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.58](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.57...gh-axi-v0.1.58) (2026-12-26)
+
+
+### Bug Fixes
+
+* **list:** accept default columns in --fields and add pr list head/base branches ([#282](https://github.com/kunchenguid/gh-axi/issues/282)) ([ff86a2f](https://github.com/kunchenguid/gh-axi/commit/ff86a2fd8b0c658ac727c70a72ca15f644afe894))
+
 ## [0.1.57](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.56...gh-axi-v0.1.57) (2026-12-25)
 
 
