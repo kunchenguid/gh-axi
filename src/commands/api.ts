@@ -6,7 +6,7 @@ import { cleanBody } from "../body.js";
 import { readStdin, isStdinTTY } from "../stdin.js";
 
 export const API_HELP = `usage: gh-axi api [<method>] <path>
-description: Make an authenticated GitHub API request. Defaults to GET if no method specified.
+description: Make an authenticated GitHub API request. Defaults to GET if no method specified, except the graphql endpoint, which defaults to POST.
 methods[6]:
   GET, POST, PUT, PATCH, DELETE, HEAD
 flags[10]:
@@ -19,7 +19,8 @@ examples:
   gh-axi api /repos/{owner}/{repo}/issues/1 --jq '[.labels[].name]'
   gh-axi api PUT /repos/{owner}/{repo}/branches/main/protection --input body.json
   cat body.json | gh-axi api PUT /repos/{owner}/{repo}/branches/main/protection --input -
-  gh-axi api POST /repos/{owner}/{repo}/issues/1/reactions --raw-field content=+1`;
+  gh-axi api POST /repos/{owner}/{repo}/issues/1/reactions --raw-field content=+1
+  gh-axi api graphql --raw-field query='query($n:Int!){viewer{repositories(first:$n){nodes{name}}}}' --field n=5`;
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
 
@@ -251,9 +252,19 @@ export async function apiCommand(
   }
   if (methodGiven && positionals.length < 2) throw pathRequired;
 
+  // gh only treats the exact path `graphql` as the GraphQL endpoint (grouping
+  // extra fields into `variables`), so `/graphql` is normalised to it.
+  const rawPath = methodGiven ? positionals[1] : positionals[0];
+  const isGraphql = rawPath === "graphql" || rawPath === "/graphql";
+  const path = isGraphql ? "graphql" : rawPath;
+
+  // The method is always forwarded, so a method-less graphql call has to name
+  // POST itself: a forwarded GET sends the query as URL parameters and GitHub
+  // answers with the full introspection schema and exit 0, so a --jq selection
+  // prints nothing (#180). REST keeps its documented GET default.
   const method =
-    methodFlag ?? (methodGiven ? positionals[0].toUpperCase() : "GET");
-  const path = methodGiven ? positionals[1] : positionals[0];
+    methodFlag ??
+    (methodGiven ? positionals[0].toUpperCase() : isGraphql ? "POST" : "GET");
 
   const ghArgs = ["api", path, "--method", method];
 
