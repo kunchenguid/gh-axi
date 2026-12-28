@@ -1,3 +1,4 @@
+import { warn } from "node:console";
 import { encode } from "@toon-format/toon";
 import type { RepoContext } from "../context.js";
 import { ghExec, ghExecWithStdin } from "../gh.js";
@@ -324,6 +325,10 @@ export async function apiCommand(
     // envelope; the length clamp still applies.
     if (callerShapedOutput) {
       if (!full && trimmed.length > RAW_OUTPUT_TRUNCATION_LIMIT) {
+        // Node's console keeps a broken stderr pipe from failing the command.
+        warn(
+          `gh-axi api: output truncated to ${RAW_OUTPUT_TRUNCATION_LIMIT} of ${trimmed.length} UTF-16 code units. Use --full for the complete output.`,
+        );
         return (
           trimmed.slice(0, RAW_OUTPUT_TRUNCATION_LIMIT) + "... (truncated)"
         );
