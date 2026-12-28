@@ -50,6 +50,84 @@ describe("apiCommand", () => {
     );
   });
 
+  // GitHub answers GET /graphql with the schema introspection, not the query.
+  it.each(["graphql", "/graphql"])(
+    "defaults %s to POST so the query runs",
+    async (path) => {
+      mockedGhExec.mockResolvedValue('{"data":{"viewer":{"login":"octo"}}}');
+
+      const result = await apiCommand([
+        path,
+        "-f",
+        "query=query{viewer{login}}",
+      ]);
+
+      expect(mockedGhExec).toHaveBeenCalledWith(
+        [
+          "api",
+          "graphql",
+          "--method",
+          "POST",
+          "--raw-field",
+          "query=query{viewer{login}}",
+        ],
+        undefined,
+      );
+      expect(result).toContain("login: octo");
+    },
+  );
+
+  it("keeps every field a graphql query selected", async () => {
+    mockedGhExec.mockResolvedValue(
+      JSON.stringify({
+        data: {
+          user: {
+            login: "octocat",
+            name: "The Octocat",
+            url: "https://github.com/octocat",
+          },
+          repository: { name: "hello", stargazerCount: 7 },
+        },
+      }),
+    );
+
+    const result = await apiCommand([
+      "graphql",
+      "-f",
+      'query=query{user(login:"octocat"){login name url} repository(owner:"octocat",name:"hello"){name stargazerCount}}',
+    ]);
+
+    expect(result).toContain("name: The Octocat");
+    expect(result).toContain("https://github.com/octocat");
+    expect(result).toContain("stargazerCount: 7");
+  });
+
+  it("still truncates long graphql strings unless --full is given", async () => {
+    const body = "x".repeat(20000);
+    mockedGhExec.mockResolvedValue(
+      JSON.stringify({ data: { repository: { object: { text: body } } } }),
+    );
+    const query = "query=query{repository{object{...on Blob{text}}}}";
+
+    const clamped = await apiCommand(["graphql", "-f", query]);
+    const full = await apiCommand(["graphql", "-f", query, "--full"]);
+
+    expect(clamped).not.toContain(body);
+    expect(clamped).toContain("x".repeat(100));
+    expect(full).toContain(body);
+  });
+
+  it("keeps an explicit method on graphql", async () => {
+    mockedGhExec.mockResolvedValue("{}");
+
+    await apiCommand(["-X", "GET", "graphql"]);
+
+    expect(mockedGhExec).toHaveBeenCalledWith(
+      ["api", "graphql", "--method", "GET"],
+      undefined,
+    );
+  });
+
   it("uses explicit method when provided", async () => {
     mockedGhExec.mockResolvedValue("{}");
 
