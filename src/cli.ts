@@ -2,7 +2,7 @@ import { encode } from "@toon-format/toon";
 import { runAxiCli } from "axi-sdk-js";
 import { resolveRepo, type RepoContext } from "./context.js";
 import { homeCommand } from "./commands/home.js";
-import { issueCommand, ISSUE_HELP } from "./commands/issue.js";
+import { issueCommand, ISSUE_FLAGS, ISSUE_HELP } from "./commands/issue.js";
 import { prCommand, PR_FLAGS, PR_HELP } from "./commands/pr.js";
 import { runCommand, RUN_HELP } from "./commands/run.js";
 import { workflowCommand, WORKFLOW_HELP } from "./commands/workflow.js";
@@ -234,42 +234,68 @@ function resolveHostContext(
   return { value: resolveHost(hostFlag), source: "flag" };
 }
 
-/** Turn a positional PR URL into the same target as <number> -R <owner/repo>. */
-function normalizePrUrl(
+// Per-command rules for a positional URL target. Only a separate flag value
+// consumes the next token. In particular, `pr --comment` takes text on
+// close/reopen but is a switch on review, and `issue edit --no-type` is a switch.
+const urlTargets = () => ({
+  pr: {
+    label: "PR",
+    expected: "a PR URL like https://github.com/OWNER/REPO/pull/42",
+    path: String.raw`pull\/([1-9]\d*)(?:\/(?:files|commits|checks)(?:\/[^?#\s]*)?)?`,
+    flags: PR_FLAGS,
+    withoutTarget: ["list", "create", "thread-reply"],
+    valueFlags: {
+      view: ["--fields", "--json"],
+      edit: PR_FLAGS.edit,
+      close: PR_FLAGS.close,
+      reopen: PR_FLAGS.reopen,
+      comment: PR_FLAGS.comment,
+      merge: [
+        "--method",
+        "--body",
+        "--body-file",
+        "--subject",
+        "--match-head-commit",
+      ],
+      review: ["--body", "--body-file", "--match-head-commit"],
+      checks: ["--interval"],
+    } as Record<string, readonly string[]>,
+  },
+  issue: {
+    label: "issue",
+    expected: "an issue URL like https://github.com/OWNER/REPO/issues/42",
+    path: String.raw`issues\/([1-9]\d*)`,
+    flags: ISSUE_FLAGS,
+    // subissue takes several numbers that share one repository, so a URL there
+    // could silently move the plain numbers beside it to another repository.
+    withoutTarget: ["list", "create", "subissue"],
+    valueFlags: {
+      view: ["--fields", "--json"],
+      edit: ISSUE_FLAGS.edit.filter((flag) => flag !== "--no-type"),
+      close: ISSUE_FLAGS.close,
+      reopen: ISSUE_FLAGS.reopen,
+      comment: ISSUE_FLAGS.comment,
+      transfer: ISSUE_FLAGS.transfer,
+    } as Record<string, readonly string[]>,
+  },
+});
+
+/** Turn a positional PR or issue URL into the same target as <number> -R <owner/repo>. */
+function normalizeTargetUrl(
+  command: keyof ReturnType<typeof urlTargets>,
   args: string[],
   repoFlag?: string,
   hostFlag?: string,
 ): string | undefined {
-  const sub = args[0];
   const isUrl = (arg: string) => /^https?:\/\//i.test(arg);
-  if (
-    !args.some(isUrl) ||
-    sub === "list" ||
-    sub === "create" ||
-    sub === "thread-reply" ||
-    !Object.hasOwn(PR_FLAGS, sub)
-  ) {
+  if (!args.some(isUrl)) return repoFlag;
+  const { label, expected, path, flags, withoutTarget, valueFlags } =
+    urlTargets()[command];
+  const sub = args[0];
+  if (withoutTarget.includes(sub) || !Object.hasOwn(flags, sub)) {
     return repoFlag;
   }
 
-  // Only a separate value consumes the next token. In particular, --comment
-  // takes text on close/reopen but is a switch on review.
-  const valueFlags: Record<string, readonly string[]> = {
-    view: ["--fields", "--json"],
-    edit: PR_FLAGS.edit,
-    close: PR_FLAGS.close,
-    reopen: PR_FLAGS.reopen,
-    comment: PR_FLAGS.comment,
-    merge: [
-      "--method",
-      "--body",
-      "--body-file",
-      "--subject",
-      "--match-head-commit",
-    ],
-    review: ["--body", "--body-file", "--match-head-commit"],
-    checks: ["--interval"],
-  };
   const positions: number[] = [];
   for (let i = 1; i < args.length; i++) {
     if (args[i] === "--") {
@@ -282,29 +308,29 @@ function normalizePrUrl(
   const index = positions.find((i) => isUrl(args[i]));
   if (index === undefined) return repoFlag;
   if (positions.length !== 1) {
-    throw new AxiError("Pass one PR number or URL", "VALIDATION_ERROR");
+    throw new AxiError(`Pass one ${label} number or URL`, "VALIDATION_ERROR");
   }
 
   const match = args[index].match(
-    /^https:\/\/([\w.:-]+)\/(\w[\w-]*\/(?!\.{1,2}\/)[\w.-]+)\/pull\/([1-9]\d*)(?:\/(?:files|commits|checks)(?:\/[^?#\s]*)?)?\/?(?:[?#]\S*)?$/i,
+    new RegExp(
+      String.raw`^https:\/\/([\w.:-]+)\/(\w[\w-]*\/(?!\.{1,2}\/)[\w.-]+)\/${path}\/?(?:[?#]\S*)?$`,
+      "i",
+    ),
   );
   if (!match || !Number.isSafeInteger(Number(match[3]))) {
-    throw new AxiError(
-      "Expected a PR URL like https://github.com/OWNER/REPO/pull/42",
-      "VALIDATION_ERROR",
-    );
+    throw new AxiError(`Expected ${expected}`, "VALIDATION_ERROR");
   }
   const [, host, repo, number] = match;
   const configured = resolveHost(hostFlag);
   if (host.toLowerCase() !== configured.toLowerCase()) {
     throw new AxiError(
-      `PR URL host ${host} conflicts with configured host ${configured}`,
+      `${label} URL host ${host} conflicts with configured host ${configured}`,
       "VALIDATION_ERROR",
     );
   }
   if (repoFlag !== undefined && repo.toLowerCase() !== repoFlag.toLowerCase()) {
     throw new AxiError(
-      `PR URL repository ${repo} conflicts with --repo ${repoFlag}`,
+      `${label} URL repository ${repo} conflicts with --repo ${repoFlag}`,
       "VALIDATION_ERROR",
     );
   }
@@ -417,8 +443,8 @@ function parseRepoContextArgs(
     }
   }
 
-  if (command === "pr") {
-    repoFlag = normalizePrUrl(stripped, repoFlag, hostFlag);
+  if (command === "pr" || command === "issue") {
+    repoFlag = normalizeTargetUrl(command, stripped, repoFlag, hostFlag);
   }
 
   return { repoFlag, hostFlag, strippedArgs: stripped };

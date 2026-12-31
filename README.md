@@ -88,6 +88,7 @@ For global installs, run `gh-axi update --check` to see whether a newer release 
 gh-axi                          # dashboard - live state, no args needed
 gh-axi issue list               # list issues in current repo
 gh-axi issue subissue list 16   # list sub-issues for issue #16
+gh-axi issue view https://github.com/cli/cli/issues/1 --comments
 gh-axi pr view 42               # view pull request #42
 gh-axi pr view https://github.com/cli/cli/pull/1 --comments
 gh-axi pr view 42 --fields number,title,headRefOid,reviews  # select fields as TOON
@@ -137,6 +138,7 @@ Any of these file flags also accepts `-` to read the Markdown from piped stdin (
 For multi-line variable values, pipe stdin to `gh-axi variable set <name>`; `--body`/`-b` is for inline values only.
 
 Every `gh-axi pr` command that accepts a PR number also accepts `https://github.com/OWNER/REPO/pull/NUMBER`, including its `/files`, `/commits` and `/checks` tab links.
+Every `gh-axi issue` command that accepts an issue number, except `issue subissue`, also accepts `https://github.com/OWNER/REPO/issues/NUMBER`, including links to a comment.
 The URL selects the repository even outside a checkout or when `GH_REPO` points elsewhere.
 An explicit `-R` or `--repo` must match. For GitHub Enterprise URLs, set `--hostname` or `GH_HOST` to the URL's host.
 

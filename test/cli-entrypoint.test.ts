@@ -201,6 +201,143 @@ describe("CLI entrypoint", () => {
     });
   });
 
+  describe("issue URL targets", () => {
+    const url = "https://github.com/cli/cli/issues/42";
+    const other = "https://github.com/other/repo/issues/9";
+    const repo = ["--repo", "cli/cli"];
+
+    beforeEach(() => {
+      vi.stubEnv("GH_HOST", undefined);
+      vi.stubEnv("GH_REPO", "default/project");
+      mockedExecFile.mockImplementation((_cmd, _args, _opts, callback) => {
+        (callback as ExecFileCallback)(
+          null,
+          '{"number":42,"state":"OPEN","comments":[]}',
+          "",
+        );
+        return {} as ReturnType<typeof execFile>;
+      });
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    async function runIssue(...args: string[]) {
+      const output = createStdout();
+      await main({ argv: ["issue", ...args], stdout: output.stdout });
+      return output.read();
+    }
+
+    const calls = () => mockedExecFile.mock.calls.map((call) => call[1]);
+
+    it.each([
+      ["--comments", url],
+      [url, "--comments"],
+      ["--fields=number", url],
+      ["--fields", "number", url],
+      [url, "--json", "number"],
+      ["-R", "CLI/cli", url],
+      [url + "/"],
+      [url + "#issuecomment-123"],
+      [url + "?notification_referrer_id=x"],
+    ])("routes issue view %s %s to the URL repo", async (...args) => {
+      expect(await runIssue("view", ...args)).toContain("number: 42");
+      expect(calls()[0]).toEqual([
+        "issue",
+        "view",
+        "42",
+        "--json",
+        expect.any(String),
+        ...repo,
+      ]);
+    });
+
+    it.each([
+      ["edit", "--add-label", "123", "--body", other],
+      ["edit", "--no-type"],
+      ["edit", "--add-blocked-by", other],
+      ["close", "--duplicate-of", other],
+      ["close", "--comment=--wontfix"],
+      ["reopen", "--comment", other],
+      ["comment", "--body", other],
+      ["delete"],
+      ["lock"],
+      ["unlock"],
+      ["pin"],
+      ["unpin"],
+      ["transfer", "--to-repo", "cli/other"],
+    ])(
+      "runs issue %s %s the same for a URL as for a number",
+      async (sub, ...flags) => {
+        const byNumber = await runIssue(sub, "42", ...flags, "-R", "cli/cli");
+        const numberCalls = calls();
+        expect(numberCalls.length).toBeGreaterThan(0);
+        for (const args of [
+          [url, ...flags],
+          [...flags, url],
+        ]) {
+          mockedExecFile.mockClear();
+          expect(await runIssue(sub, ...args)).toBe(byNumber);
+          expect(calls()).toEqual(numberCalls);
+        }
+      },
+    );
+
+    it("respects an explicit hostname over GH_HOST", async () => {
+      vi.stubEnv("GH_HOST", "another.example.org");
+      const enterprise = url.replace("github.com", "git.example.org");
+      await runIssue("view", enterprise, "--hostname=git.example.org");
+      expect(process.env.GH_HOST).toBe("git.example.org");
+      expect(calls()[0]).toEqual(expect.arrayContaining(["42", ...repo]));
+    });
+
+    it("leaves a URL in a flag value alone when the target is a number", async () => {
+      await runIssue("comment", "17", "--body", url);
+      expect(calls()[0]).toEqual([
+        "issue",
+        "comment",
+        "17",
+        "--body",
+        url,
+        "--repo",
+        "default/project",
+      ]);
+    });
+
+    it.each([
+      [url, "-R", "other/repo"],
+      ["--repo=other/repo", url],
+      [url, "--hostname", "git.example.org"],
+      [url, "9"],
+      [url, other],
+      [url.replace("/issues/", "/pull/")],
+      [url.replace("/cli/issues/", "/../issues/")],
+      [url + "0000000000000000000"],
+      [url + "xyz"],
+      [url + "/files"],
+    ])("rejects conflicting or invalid targets %s %s", async (...targets) => {
+      expect(await runIssue("lock", ...targets)).toContain("VALIDATION_ERROR");
+      expect(mockedExecFile).not.toHaveBeenCalled();
+    });
+
+    it("rejects an unrelated GH_HOST before invoking gh", async () => {
+      vi.stubEnv("GH_HOST", "git.example.org");
+      expect(await runIssue("view", url)).toContain("git.example.org");
+      expect(mockedExecFile).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["add", url, "9"],
+      ["add", "9", url],
+      ["remove", "9", url],
+      ["list", url],
+    ])("keeps issue subissue %s %s to numbers", async (...args) => {
+      expect(await runIssue("subissue", ...args)).toContain("VALIDATION_ERROR");
+      expect(mockedExecFile).not.toHaveBeenCalled();
+    });
+  });
+
   it("prints top-level help through the real runtime", async () => {
     const output = createStdout();
 
