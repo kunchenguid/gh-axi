@@ -18,6 +18,13 @@
 - **errors:** classify mixed-case generic `not found` gh errors as `NOT_FOUND`
   instead of falling back to `UNKNOWN`
 
+## [0.1.59](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.58...gh-axi-v0.1.59) (2027-01-01)
+
+
+### Features
+
+* **issue:** accept issue URLs as positional targets ([#297](https://github.com/kunchenguid/gh-axi/issues/297)) ([a1ad12e](https://github.com/kunchenguid/gh-axi/commit/a1ad12e5f9ebc54ce4dcd166a78584c1996f2aa1))
+
 ## [0.1.58](https://github.com/kunchenguid/gh-axi/compare/gh-axi-v0.1.57...gh-axi-v0.1.58) (2026-12-26)
 
 
