@@ -109,6 +109,8 @@ const ISSUE_VIEW_FIELDS = new Set(
 export const ISSUE_HELP = `usage: gh-axi issue <subcommand> [flags]
 subcommands[14]:
   list, view <number>, create, edit <number>, close <number>, reopen <number>, comment <number>, delete <number>, lock <number>, unlock <number>, pin <number>, unpin <number>, transfer <number>, subissue <add|remove|list>
+targets:
+  Use a number or https://github.com/OWNER/REPO/issues/NUMBER (subissue takes numbers only). The URL must match the configured host and any explicit --repo.
 flags{list}:
   --state <open|closed|all>, --label <name> (repeatable), --assignee <login>, --author <login>, --milestone <name>, --sort <created|updated|comments>, --limit <n> (default 30), --fields <a,b,c> or --json <a,b,c>
 flags{view}:
